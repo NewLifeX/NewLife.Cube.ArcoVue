@@ -22,7 +22,13 @@ NewLife.Cube.ArcoVue/wwwroot/
 # Local development switch
 local.props
 
+# E2E test artifacts
+E2ETest/.auth/
+E2ETest/test-results/
+E2ETest/playwright-report/
+
 # Session and temporary files
+.playwright-mcp/
 .tmp/
 .tmp-*
 *.log

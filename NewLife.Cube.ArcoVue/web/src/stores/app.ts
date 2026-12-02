@@ -1,11 +1,12 @@
 import { defineStore } from 'pinia';
 import type { SiteConfig } from '@newlifex/cube';
 import cubeApi from '@/api';
+import { applyDarkMode, loadDarkMode, saveDarkMode } from '@/utils/theme';
 
 export const useAppStore = defineStore('app', {
   state: () => ({
     collapsed: false,
-    darkMode: false,
+    darkMode: loadDarkMode(),
     siteConfig: null as SiteConfig | null,
   }),
   actions: {
@@ -14,11 +15,8 @@ export const useAppStore = defineStore('app', {
     },
     toggleDarkMode() {
       this.darkMode = !this.darkMode;
-      if (this.darkMode) {
-        document.body.setAttribute('arco-theme', 'dark');
-      } else {
-        document.body.removeAttribute('arco-theme');
-      }
+      applyDarkMode(this.darkMode);
+      saveDarkMode(this.darkMode);
     },
     async fetchSiteConfig() {
       const res = await cubeApi.site.getSite();

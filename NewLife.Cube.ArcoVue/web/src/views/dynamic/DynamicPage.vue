@@ -1,118 +1,243 @@
 <template>
-  <div style="padding: 0 16px;">
-    <!-- ECharts 图表区域（图表视图） -->
-    <a-card v-if="viewMode === 'chart' && chartList.length" style="margin-bottom: 16px;">
-      <div
-        v-for="(_, idx) in chartList"
-        :key="idx"
-        :ref="(el: any) => setChartRef(el as HTMLElement, idx)"
-        style="width: 100%; height: 400px"
-      />
-    </a-card>
-    <a-empty v-else-if="viewMode === 'chart'" description="暂无图表" style="margin-bottom: 16px" />
+  <div class="dynamic-page">
+    <a-spin v-if="initializing" class="page-loading" tip="页面加载中..." />
 
-    <!-- 搜索区域 -->
-    <a-card v-if="searchFields.length" style="margin-bottom: 16px;">
-      <a-form :model="searchForm" layout="inline" @submit="handleSearch">
-        <a-form-item v-for="field in searchFields" :key="field.name" :label="field.displayName || field.name">
-          <FieldInput :field="field" :value="searchForm[formKeyOf(field, searchForm)]" @update:value="(v: any) => (searchForm[formKeyOf(field, searchForm)] = v)" />
-        </a-form-item>
-        <a-form-item>
-          <a-space>
-            <a-button type="primary" html-type="submit">
-              <template #icon><icon-search /></template>
-              搜索
-            </a-button>
-            <a-button @click="handleReset">重置</a-button>
+    <!-- 元数据不可用：友好降级，避免白屏 -->
+    <a-result v-else-if="metaError" status="warning" title="页面暂不支持" :subtitle="metaError" />
+
+    <template v-else>
+      <!-- 配置页：ConfigController，无列表，仅字段表单 -->
+      <a-card v-if="configMode" :title="configTitle" class="config-card">
+        <a-alert v-if="configError" type="error" :title="configError" show-icon class="page-alert" />
+        <a-spin :loading="configLoading" style="width: 100%">
+          <a-form :model="configData" layout="vertical">
+            <a-row :gutter="16">
+              <a-col v-for="field in configFields" :key="field.name" :xs="24" :sm="isWideField(field) ? 24 : 12">
+                <a-form-item :label="field.displayName || field.name">
+                  <FieldInput
+                    :field="field"
+                    :value="configData[formKeyOf(field, configData)]"
+                    :disabled="!canEdit"
+                    :upload-type="typePath"
+                    @update:value="(v: any) => (configData[formKeyOf(field, configData)] = v)"
+                  />
+                </a-form-item>
+              </a-col>
+            </a-row>
+          </a-form>
+          <a-space v-if="canEdit">
+            <a-button type="primary" :loading="configSaving" @click="saveConfig">保存</a-button>
+            <a-button :loading="configLoading" @click="loadConfigData">重置</a-button>
           </a-space>
-        </a-form-item>
-      </a-form>
-    </a-card>
+          <a-alert v-else type="info" title="当前账号没有修改权限" show-icon />
+        </a-spin>
+      </a-card>
 
-    <!-- 操作栏 -->
-    <div style="display: flex; justify-content: space-between; margin-bottom: 12px;">
-      <a-space>
-        <a-button v-if="canAdd" type="primary" @click="handleAdd">
-          <template #icon><icon-plus /></template>
-          新增
-        </a-button>
-        <a-button v-if="canDelete" status="danger" :disabled="!selectedKeys.length" @click="handleBatchDelete">
-          <template #icon><icon-delete /></template>
-          批量删除
-        </a-button>
-        <a-button @click="toggleView">{{ viewMode === 'table' ? '图表' : '表格' }}</a-button>
-      </a-space>
-      <a-space>
-        <a-dropdown v-if="canExport" @select="(value: unknown) => handleExport(String(value ?? ''))">
-          <a-button>导出 <icon-down /></a-button>
-          <template #content>
-            <a-doption value="Excel">导出 Excel</a-doption>
-            <a-doption value="Csv">导出 CSV</a-doption>
-            <a-doption value="Json">导出 JSON</a-doption>
-            <a-doption value="Xml">导出 XML</a-doption>
-            <a-doption value="ExcelTemplate">导出模板</a-doption>
-          </template>
-        </a-dropdown>
-        <a-upload v-if="canImport" :action="importUrl" :show-file-list="false" @success="handleImportSuccess">
-          <template #upload-button>
-            <a-button>导入</a-button>
-          </template>
-        </a-upload>
-      </a-space>
-    </div>
+      <template v-else>
+        <!-- 搜索区 -->
+        <SearchBar
+          v-if="showSearch && searchFields.length"
+          v-model="searchForm"
+          :fields="searchFields"
+          :loading="loading"
+          @search="handleSearch"
+          @reset="handleReset"
+        />
 
-    <!-- 数据表格 -->
-    <a-table
-      v-show="viewMode === 'table'"
-      :columns="columns"
-      :data="tableData"
-      :loading="loading"
-      :scroll="{ x: tableScrollX }"
-      :pagination="pagination"
-      :row-selection="{ type: 'checkbox', showCheckedAll: true, selectedRowKeys: selectedKeys }"
-      @select="onSelectionChange"
-      @select-all="onSelectAll"
-      :row-key="rowKeyName"
-      :bordered="{ cell: true }"
-      @page-change="onPageChange"
-      @page-size-change="onPageSizeChange"
-    >
-      <template #operations="{ record }">
-        <a-space>
-          <a-button type="text" size="mini" @click="handleDetail(record)">详情</a-button>
-          <a-button v-if="canEdit" type="text" size="mini" @click="handleEdit(record)">编辑</a-button>
-          <a-popconfirm v-if="canDelete" content="确认删除？" @ok="handleDelete(record)">
-            <a-button type="text" size="mini" status="danger">删除</a-button>
-          </a-popconfirm>
-        </a-space>
+        <a-alert v-if="dataError" type="error" :title="dataError" show-icon class="page-alert" />
+
+        <!-- 图表视图 -->
+        <a-card v-if="viewMode === 'chart'" class="chart-card">
+          <div v-if="chartList.length">
+            <div
+              v-for="(_, idx) in chartList"
+              :key="idx"
+              :ref="(el: any) => setChartRef(el as HTMLElement, idx)"
+              class="chart-item"
+            />
+          </div>
+          <a-empty v-else description="暂无图表" />
+        </a-card>
+
+        <!-- 工具栏 -->
+        <div class="toolbar">
+          <a-space wrap>
+            <a-button v-if="showAdd" type="primary" @click="openAdd">
+              <template #icon><icon-plus /></template>
+              新增
+            </a-button>
+            <a-button
+              v-if="showDelete && selectable"
+              status="danger"
+              :disabled="!selectedKeys.length"
+              @click="handleBatchDelete"
+            >
+              <template #icon><icon-delete /></template>
+              批量删除
+            </a-button>
+            <a-button @click="refresh">
+              <template #icon><icon-refresh /></template>
+              刷新
+            </a-button>
+            <a-button v-if="canDeleteAll" status="danger" @click="handleDeleteAll">
+              <template #icon><icon-delete /></template>
+              删除全部
+            </a-button>
+            <a-button @click="toggleView">
+              {{ viewMode === 'table' ? '图表' : '表格' }}
+            </a-button>
+            <ColumnSetting
+              v-if="allListFields.length"
+              v-model="columnPrefs"
+              :fields="allListFields"
+              @change="onColumnPrefsChange"
+            />
+            <a-dropdown v-if="state.canDevelop" @select="handleDevelop">
+              <a-button status="warning">
+                <template #icon><icon-thunderbolt /></template>
+                高级
+              </a-button>
+              <template #content>
+                <a-doption value="Backup">备份数据</a-doption>
+                <a-doption value="BackupAndExport">备份并导出</a-doption>
+                <a-doption value="Restore">还原备份</a-doption>
+                <a-doption value="Clear">清空数据表</a-doption>
+              </template>
+            </a-dropdown>
+          </a-space>
+
+          <a-space wrap>
+            <a-button
+              v-for="item in customToolbar"
+              :key="item.name"
+              :type="toolbarButtonType(item)"
+              :status="toolbarButtonStatus(item)"
+              :disabled="item.requiresSelection && !selectedKeys.length"
+              @click="runToolbarItem(item)"
+            >
+              {{ item.displayName || item.name }}
+            </a-button>
+            <a-dropdown v-if="showExport" @select="(value: unknown) => handleExport(String(value ?? ''))">
+              <a-button>
+                <template #icon><icon-export /></template>
+                导出
+                <icon-down />
+              </a-button>
+              <template #content>
+                <a-doption v-for="format in exportFormats" :key="format.key" :value="format.key">
+                  {{ format.label }}
+                </a-doption>
+              </template>
+            </a-dropdown>
+            <a-button v-if="showImport" @click="chooseImport">
+              <template #icon><icon-upload /></template>
+              导入
+            </a-button>
+            <input ref="importInput" type="file" class="hidden-input" @change="onImportFile" />
+            <input ref="actionInput" type="file" class="hidden-input" @change="onActionFile" />
+          </a-space>
+        </div>
+
+        <!-- 数据表格 -->
+        <a-table
+          v-show="viewMode === 'table'"
+          :columns="columns"
+          :data="tableData"
+          :loading="loading"
+          :scroll="{ x: tableScrollX }"
+          :pagination="treeField ? false : pagination"
+          :row-selection="selectable ? { type: 'checkbox', showCheckedAll: true } : undefined"
+          :selected-keys="selectedKeys"
+          :row-key="rowKey"
+          :bordered="{ cell: true }"
+          :indent-size="16"
+          :summary="false"
+          @select="onSelect"
+          @select-all="onSelectAll"
+          @change="onTableChange"
+          @page-change="onPageChange"
+          @page-size-change="onPageSizeChange"
+          @row-dblclick="onRowDblclick"
+        >
+          <template v-for="field in displayFields" :key="field.name" #[field.name]="{ record }">
+            <CellValue :value="cellRender({ dataIndex: field.name }, record)" />
+          </template>
+          <template #operations="{ record }">
+            <a-space :size="2">
+              <a-button type="text" size="mini" @click="openDetail(record)">详情</a-button>
+              <a-button v-if="showEdit" type="text" size="mini" @click="openEdit(record)">编辑</a-button>
+              <a-popconfirm
+                v-if="showDelete && !isDeletedRow(record)"
+                content="确认删除该记录？"
+                @ok="handleDelete(record)"
+              >
+                <a-button type="text" size="mini" status="danger">删除</a-button>
+              </a-popconfirm>
+              <a-popconfirm v-if="isDeletedRow(record)" content="确认恢复该记录？" @ok="handleRestore(record)">
+                <a-button type="text" size="mini">恢复</a-button>
+              </a-popconfirm>
+            </a-space>
+          </template>
+        </a-table>
+
+        <!-- 统计行 -->
+        <div v-if="showFooter && statData" class="stat-row">
+          <a-space wrap>
+            <span class="stat-title">合计</span>
+            <span v-for="field in displayFields" :key="field.name" class="stat-item">
+              <template v-if="statValue(field) !== ''">{{ field.displayName || field.name }}：{{ statValue(field) }}</template>
+            </span>
+          </a-space>
+        </div>
       </template>
-    </a-table>
+    </template>
 
-    <!-- 统计行 -->
-    <div v-if="statData" style="padding: 8px 16px; background: var(--color-fill-2); border-radius: 4px; margin-top: -1px;">
-      <a-space>
-        <span style="font-weight: bold">合计</span>
-        <span v-for="f in listFields.filter(f => readFieldValue(statData, f.name) != null)" :key="f.name" style="margin-left: 16px;">
-          {{ f.displayName || f.name }}：{{ readFieldValue(statData, f.name) }}
-        </span>
-      </a-space>
-    </div>
-
-    <!-- 新增/编辑弹窗 -->
-    <a-modal v-model:visible="formVisible" :title="isEdit ? '编辑' : '新增'" :width="640" @ok="handleFormSubmit" :ok-loading="submitLoading">
-      <a-alert v-if="formError" type="error" :title="formError" show-icon style="margin-bottom: 12px" />
+    <!-- 新增 / 编辑弹窗 -->
+    <a-modal
+      v-if="formVisible"
+      v-model:visible="formVisible"
+      :title="isEdit ? '编辑' : '新增'"
+      :width="760"
+      :ok-loading="formLoading"
+      :mask-closable="false"
+      :on-before-ok="submitForm"
+    >
+      <a-alert v-if="formError" type="error" :title="formError" show-icon class="page-alert" />
       <a-form :model="formData" layout="vertical">
-        <a-form-item v-for="field in formFields" :key="field.name" :label="field.displayName || field.name" :required="!!field.required">
-          <FieldInput :field="field" :value="formData[formKeyOf(field, formData)]" @update:value="(v: any) => (formData[formKeyOf(field, formData)] = v)" />
-        </a-form-item>
+        <template v-for="group in formGroups" :key="group.category">
+          <a-divider v-if="groups.length > 1" orientation="left">{{ group.category }}</a-divider>
+          <a-row :gutter="16">
+            <a-col v-for="field in group.fields" :key="field.name" :xs="24" :sm="isWideField(field) ? 24 : 12">
+              <a-form-item
+                :label="field.displayName || field.name"
+                :required="isRequired(field)"
+                :validate-status="formErrors[field.name] ? 'error' : undefined"
+                :help="formErrors[field.name]"
+              >
+                <FieldInput
+                  :field="field"
+                  :value="formData[formKeyOf(field, formData)]"
+                  :upload-type="typePath"
+                  :record-id="isEdit ? formRecordId : undefined"
+                  :parent-value="parentValueOf(field)"
+                  @update:value="(v: any) => (formData[formKeyOf(field, formData)] = v)"
+                />
+                <div v-if="field.description" class="field-description">{{ field.description }}</div>
+              </a-form-item>
+            </a-col>
+          </a-row>
+        </template>
       </a-form>
     </a-modal>
 
     <!-- 详情弹窗 -->
-    <a-modal v-model:visible="detailVisible" title="详情" :width="640" :footer="false">
+    <a-modal v-if="detailVisible" v-model:visible="detailVisible" title="详情" :width="720" :footer="false">
       <a-descriptions :column="1" bordered>
         <a-descriptions-item v-for="field in detailFields" :key="field.name" :label="field.displayName || field.name">
-          {{ readFieldValue(detailData, field.name) ?? '-' }}
+          <a-link v-if="detailLink(field)" :href="detailLink(field)!.href" :target="detailLink(field)!.target">
+            {{ detailLink(field)!.text }}
+          </a-link>
+          <span v-else class="detail-value">{{ formatFieldValue(field, rawFieldValue(detailData, field)) || '-' }}</span>
         </a-descriptions-item>
       </a-descriptions>
     </a-modal>
@@ -120,146 +245,396 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, computed, watch, onMounted, onBeforeUnmount, nextTick, markRaw } from 'vue';
+import { computed, h, markRaw, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
-import { Message } from '@arco-design/web-vue';
-import { IconSearch, IconPlus, IconDelete, IconDown } from '@arco-design/web-vue/es/icon';
-import { Auth, type DataField } from '@newlifex/cube';
-import { resolveColumnWidth, resolveColumnAlign } from '@newlifex/cube';
-import { normalizeChartList, shouldDisposeCharts, toggleListView, validateRequiredFields } from '@newlifex/cube';
+import { Message, Modal } from '@arco-design/web-vue';
+import {
+  IconDelete,
+  IconDown,
+  IconExport,
+  IconPlus,
+  IconRefresh,
+  IconThunderbolt,
+  IconUpload,
+} from '@arco-design/web-vue/es/icon';
+import {
+  ApiError,
+  EXPORT_FORMATS,
+  normalizeChartList,
+  PageLogic,
+  resolveColumnAlign,
+  resolveColumnWidth,
+  resolveModelKey,
+  shouldDisposeCharts,
+  toggleListView,
+  type DataField,
+  type PageState,
+  type ToolbarItem,
+} from '@newlifex/cube';
 import * as echarts from 'echarts';
 import cubeApi from '@/api';
 import { useUserStore } from '@/stores/user';
-import { readFieldValue, readRowId, resolveFieldModelKey, resolveRowKeyName } from '@/utils/modelField';
+import ColumnSetting from '@/components/ColumnSetting.vue';
+import CellValue from '@/components/CellValue';
 import FieldInput from '@/components/FieldInput.vue';
+import SearchBar from '@/components/SearchBar.vue';
+import {
+  formatFieldValue,
+  isColorField,
+  isFileField,
+  isIconField,
+  isImageField,
+  rawFieldValue,
+  resolveFieldLink,
+} from '@/utils/format';
+import {
+  buildSubmitData,
+  formatFieldErrors,
+  isFieldRequired,
+  isFieldVisible,
+  normalizeFieldValue,
+  validateFields,
+} from '@/utils/form';
+import { resolveIconComponent } from '@/utils/icons';
+import { findModelKey, readRowId } from '@/utils/modelField';
+import { applyColumnPrefs, loadColumnPrefs, saveColumnPrefs, type ColumnPrefs } from '@/utils/prefs';
+import { buildSearchParams } from '@/utils/search';
+import { buildTreeRows, detectTreeField } from '@/utils/tree';
 
 const route = useRoute();
 const userStore = useUserStore();
-const typePath = computed(() => '/' + (route.params.type as string[] || []).join('/'));
+const typePath = computed(() => '/' + ((route.params.type as string[]) || []).join('/'));
 
-// --- 权限控制 ---
-const menuPerms = computed(() => userStore.getMenuPermission(typePath.value));
-const canAdd = computed(() => String(Auth.ADD) in menuPerms.value);
-const canEdit = computed(() => String(Auth.EDIT) in menuPerms.value);
-const canDelete = computed(() => String(Auth.DELETE) in menuPerms.value);
-const canExport = computed(() => String(Auth.EXPORT) in menuPerms.value);
-const canImport = computed(() => String(Auth.IMPORT) in menuPerms.value);
+// ── 页面状态（PageLogic 驱动） ──
+const state = reactive<PageState>({
+  listFields: [],
+  searchFields: [],
+  addFields: [],
+  editFields: [],
+  detailFields: [],
+  pkField: 'id',
+  tableData: [],
+  statData: null,
+  pagination: { pageIndex: 1, pageSize: 20, totalCount: 0 },
+  chartList: [],
+  loading: false,
+  formLoading: false,
+  pageSetting: null,
+  entity: null,
+  toolbar: [],
+  ui: {},
+  preset: null,
+  canAdd: true,
+  canEdit: true,
+  canDelete: true,
+  canExport: true,
+  canImport: true,
+  canDevelop: false,
+});
 
-// 字段
-const listFields = ref<DataField[]>([]);
-const searchFields = ref<DataField[]>([]);
-const addFields = ref<DataField[]>([]);
-const editFields = ref<DataField[]>([]);
-const detailFields = ref<DataField[]>([]);
+const logic = new PageLogic({
+  api: cubeApi,
+  update: (partial) => Object.assign(state, partial),
+  menuPermissions: () => userStore.getMenuPermission(typePath.value),
+  userPermission: () => userStore.userInfo?.permission,
+  isSystemAdmin: () => !!userStore.userInfo?.isSystemAdmin,
+});
 
-// 表格
-const tableData = ref<Record<string, any>[]>([]);
-const loading = ref(false);
-const selectedKeys = ref<(string | number)[]>([]);
+// ── 元数据 ──
+const initializing = ref(true);
+const metaError = ref('');
+const allListFields = ref<DataField[]>([]);
+const columnPrefs = ref<ColumnPrefs>({ hidden: [], order: [] });
+const treeField = ref<string | undefined>();
 const statData = ref<Record<string, unknown> | null>(null);
+
+// ── 配置页 ──
+const configMode = ref(false);
+const configFields = ref<DataField[]>([]);
+const configTitle = ref('');
+const configData = reactive<Record<string, unknown>>({});
+const configLoading = ref(false);
+const configSaving = ref(false);
+const configError = ref('');
+
+// ── 表格 ──
+const tableData = ref<Record<string, unknown>[]>([]);
+const loading = ref(false);
+const dataError = ref('');
+const selectedKeys = ref<(string | number)[]>([]);
 const pagination = reactive({
   current: 1,
   pageSize: 20,
   total: 0,
   showTotal: true,
   showPageSize: true,
+  showJumper: true,
+  pageSizeOptions: [10, 20, 50, 100],
 });
-
-// 搜索
-const searchForm = reactive<Record<string, any>>({});
-
-/** 字段在模型里的读写键：映射字段落到关联键，先精确匹配字段名，找不到再大小写不敏感匹配 */
-const formKeyOf = (field: DataField, model: Record<string, any>) => resolveFieldModelKey(field, model);
-
-// 表单弹窗
-const formVisible = ref(false);
-const isEdit = ref(false);
-const formData = reactive<Record<string, any>>({});
-const formError = ref('');
-const submitLoading = ref(false);
-
-// 详情弹窗
-const detailVisible = ref(false);
-const detailData = reactive<Record<string, any>>({});
-
-// ECharts
-const chartList = ref<any[]>([]);
-const chartInstances = ref<any[]>([]);
-
-/** 视图模式：表格 / 图表 */
 const viewMode = ref<'table' | 'chart'>('table');
 
-function toggleView() {
-  viewMode.value = toggleListView(viewMode.value);
-}
+// ── 搜索 ──
+const searchForm = reactive<Record<string, unknown>>({});
+const searchFields = computed(() => state.searchFields.map((item) => item.field));
+const showSearch = computed(() => state.pageSetting?.enableNavbar !== false);
 
-// 离开图表视图时释放实例，避免隐藏容器尺寸为 0 导致图表错位
-watch(viewMode, (mode) => {
-  if (!shouldDisposeCharts(mode)) return;
-  for (const inst of chartInstances.value) {
-    inst?.dispose();
+// ── 表单 ──
+const formVisible = ref(false);
+const isEdit = ref(false);
+const formLoading = ref(false);
+const formError = ref('');
+const formData = reactive<Record<string, unknown>>({});
+const formErrors = reactive<Record<string, string>>({});
+const formRecordId = ref<string | number | undefined>();
+
+const formFields = computed(() => {
+  const mappings = isEdit.value ? state.editFields : state.addFields;
+  const fields = mappings.map((item) => item.field);
+  return fields.length ? fields : [...state.addFields, ...state.editFields].map((item) => item.field);
+});
+
+const groups = computed(() => {
+  const map = new Map<string, DataField[]>();
+  for (const field of formFields.value) {
+    if (!isFieldVisible(field, formData)) continue;
+    const category = field.category || '基本信息';
+    if (!map.has(category)) map.set(category, []);
+    map.get(category)!.push(field);
   }
-  chartInstances.value = [];
+  return Array.from(map.entries()).map(([category, fields]) => ({ category, fields }));
 });
 
-// 表格列
-const columns = computed(() => {
-  const cols = listFields.value
-    .filter((f) => f.visible !== false)
-    .map((f) => ({
-      title: f.displayName || f.name,
-      dataIndex: f.name,
-      render: ({ record }: any) => cellText(record, f),
-      ellipsis: true,
-      tooltip: true,
-      width: resolveColumnWidth(f),
-      align: resolveColumnAlign(f),
-    }));
-  cols.push({ title: '操作', dataIndex: 'operations', ellipsis: false, tooltip: false, width: 180 } as any);
-  return cols;
+const formGroups = computed(() => groups.value);
+
+// ── 详情 ──
+const detailVisible = ref(false);
+const detailData = reactive<Record<string, unknown>>({});
+const detailFields = computed(() => {
+  const fields = state.detailFields.map((item) => item.field);
+  return fields.length ? fields : allListFields.value;
 });
 
-/** 单元格文本：先精确匹配字段名，找不到再按大小写不敏感取值后翻译字典/布尔 */
-function cellText(record: Record<string, any>, f: DataField) {
-  const val = readFieldValue(record, f.name);
-  if (f.dataSource && Object.keys(f.dataSource).length > 0) return f.dataSource[String(val ?? '')] ?? String(val ?? '');
-  if (typeof val === 'boolean') return val ? '是' : '否';
-  return val == null ? '' : String(val);
+// ── 图表 ──
+const chartList = ref<unknown[]>([]);
+const chartInstances = ref<any[]>([]);
+let chartTimer: ReturnType<typeof setTimeout> | null = null;
+
+// ── 权限 / 工具栏可见性 ──
+const isReadOnly = computed(() => state.pageSetting?.isReadOnly === true);
+const canAdd = computed(() => state.canAdd && !isReadOnly.value);
+const canEdit = computed(() => state.canEdit && !isReadOnly.value);
+const showAdd = computed(() => canAdd.value && state.pageSetting?.enableAdd !== false);
+const showEdit = computed(() => canEdit.value);
+const showDelete = computed(() => state.canDelete && !isReadOnly.value);
+const showExport = computed(() => state.canExport && state.pageSetting?.enableToolbar !== false);
+const showImport = computed(() => state.canImport && state.pageSetting?.enableToolbar !== false);
+const showFooter = computed(() => state.pageSetting?.enableFooter !== false);
+const selectable = computed(() => state.pageSetting?.enableSelect !== false);
+const customToolbar = computed(() => (state.toolbar ?? []).filter((item) => item.kind !== 'custom'));
+const canDeleteAll = computed(() => false); // 按条件删除需要显式业务条件，皮肤默认不提供
+const exportFormats = EXPORT_FORMATS;
+
+/** 字段在模型里的读写键：映射字段落到关联键，并兼容 camelCase/PascalCase */
+function formKeyOf(field: DataField, model: Record<string, unknown>): string {
+  return resolveModelKey(field, model);
 }
 
-/** 横向滚动兜底宽度：固定列按实际宽度，自适应列按 140px 估算 */
-const tableScrollX = computed(() =>
-  columns.value.reduce((sum, col) => sum + (typeof col.width === 'number' ? col.width : 140), 0)
+/** 宽字段（长文本、富文本、JSON 等）占满整行 */
+function isWideField(field: DataField): boolean {
+  const itemType = (field.itemType ?? '').toLowerCase();
+  const widget = field.typeName ?? '';
+  return (
+    ['textarea', 'html', 'markdown', 'json', 'richtext', 'code'].includes(itemType) ||
+    (widget === 'String' && (field.length ?? 0) >= 300)
+  );
+}
+
+function isRequired(field: DataField): boolean {
+  return isFieldRequired(field, formData);
+}
+
+function parentValueOf(field: DataField): unknown {
+  if (!field.parentField) return undefined;
+  const key = resolveModelKey({ name: field.parentField }, formData);
+  return formData[key] ?? formData[field.parentField];
+}
+
+function installColumnPrefs() {
+  columnPrefs.value = loadColumnPrefs(typePath.value);
+  allListFields.value = state.listFields.map((item) => item.field);
+  treeField.value = (state.pageSetting as { tree?: boolean } | null)?.tree
+    ? detectTreeField(allListFields.value, state.pkField)
+    : undefined;
+}
+
+const displayFields = computed(() =>
+  applyColumnPrefs(allListFields.value, columnPrefs.value).filter((field) => field.visible !== false),
 );
 
-/** 表格行主键列名：按服务端实际返回的主键字段大小写定位 */
-const rowKeyName = computed(() => resolveRowKeyName(tableData.value));
+function onColumnPrefsChange(prefs: ColumnPrefs) {
+  columnPrefs.value = prefs;
+  saveColumnPrefs(typePath.value, prefs);
+}
 
-const formFields = computed(() => (isEdit.value ? editFields.value : addFields.value));
-const importUrl = computed(() => `${typePath.value}/import`);
+// ── 表格列 ──
+const columns = computed(() => {
+  const list = displayFields.value.map((field) => ({
+    title: field.header || field.displayName || field.name,
+    dataIndex: field.name,
+    // Arco 通过 column.slotName 匹配表格插槽，单元格内容在模板中以动态插槽渲染
+    slotName: field.name,
+    width: resolveColumnWidth(field),
+    align: resolveColumnAlign(field),
+    ellipsis: true,
+    tooltip: true,
+    sortable: { sortDirections: ['ascend', 'descend'] as ('ascend' | 'descend')[], sorter: true },
+    fixed: field.fixed,
+  }));
+  list.push({
+    title: '操作',
+    dataIndex: 'operations',
+    slotName: 'operations',
+    width: 170,
+    align: 'left',
+    ellipsis: false,
+    tooltip: false,
+    sortable: undefined,
+    fixed: undefined,
+  } as any);
+  return list;
+});
 
-async function loadFields() {
-  const path = typePath.value;
-  const page = await cubeApi.page.getPage(path);
-  const meta = page.data || {};
-  listFields.value = meta.list || meta.fields?.list || [];
-  searchFields.value = meta.search || meta.fields?.search || [];
-  addFields.value = meta.addForm || meta.fields?.form?.addForm || [];
-  editFields.value = meta.editForm || meta.fields?.form?.editForm || [];
-  detailFields.value = meta.detail || meta.fields?.form?.detail || [];
+const tableScrollX = computed(() =>
+  columns.value.reduce((sum, col) => sum + (typeof col.width === 'number' ? col.width : 140), 0),
+);
+
+const rowKey = computed(() => {
+  const first = tableData.value[0];
+  if (!first) return 'id';
+  return findModelKey(first, 'Id') ?? state.pkField.charAt(0).toLowerCase() + state.pkField.slice(1);
+});
+
+// ── 单元格渲染 ──
+function cellRender(column: { dataIndex?: string }, record: Record<string, unknown>) {
+  const name = String(column.dataIndex ?? '');
+  const field = allListFields.value.find((item) => item.name.toLowerCase() === name.toLowerCase());
+  if (!field) {
+    const value = record[name] ?? record[name.charAt(0).toLowerCase() + name.slice(1)];
+    return h('span', String(value ?? ''));
+  }
+
+  const value = rawFieldValue(record, field);
+  const link = resolveFieldLink(field, record);
+  if (link) {
+    if (field.dataAction) {
+      return h(
+        'a',
+        {
+          class: 'cell-link',
+          href: link.href,
+          onClick: (event: Event) => {
+            event.preventDefault();
+            void runDataAction(field, record);
+          },
+        },
+        link.text || link.href,
+      );
+    }
+    return h(
+      'a',
+      { class: 'cell-link', href: link.href, target: link.target, rel: link.target === '_blank' ? 'noopener noreferrer' : undefined },
+      link.text || link.href,
+    );
+  }
+
+  if (isImageField(field) && value) {
+    return h('img', { class: 'cell-image', src: String(value), alt: '' });
+  }
+  if (isFileField(field) && value) {
+    return h('a', { class: 'cell-link', href: String(value), target: '_blank', rel: 'noopener noreferrer' }, '下载');
+  }
+  if (isColorField(field) && value) {
+    return h('span', { class: 'cell-color-wrap' }, [
+      h('span', { class: 'cell-color', style: { background: String(value) } }),
+      h('span', String(value)),
+    ]);
+  }
+  if (isIconField(field) && value) {
+    const icon = resolveIconComponent(String(value));
+    return h('span', { class: 'cell-icon' }, [icon ? h(icon) : null, h('span', String(value))]);
+  }
+  const text = formatFieldValue(field, value);
+  if (field.dataSource && Object.keys(field.dataSource).length > 0 && text) {
+    return h('span', { class: 'cell-dict' }, text);
+  }
+  return h('span', text);
+}
+
+// ── 数据加载 ──
+async function loadMeta() {
+  initializing.value = true;
+  metaError.value = '';
+  configMode.value = false;
+  try {
+    const page = await cubeApi.page.getPage(typePath.value);
+    const meta = (page.data ?? {}) as Record<string, any>;
+    const rawAdd = meta.addForm ?? meta.fields?.form?.addForm;
+    const rawEdit = meta.editForm ?? meta.fields?.form?.editForm;
+    const isConfig = !Array.isArray(meta.list) && !!(rawEdit?.length || rawAdd?.length);
+
+    if (isConfig) {
+      configMode.value = true;
+      configFields.value = rawEdit?.length ? rawEdit : rawAdd ?? [];
+      configTitle.value = meta.entity?.displayName || meta.entity?.name || '系统配置';
+      // 配置页没有 pageSetting，用菜单权限位判断是否可编辑（无任何权限配置时默认允许）
+      const perms = userStore.getMenuPermission(typePath.value);
+      const isSystem = !!userStore.userInfo?.isSystemAdmin;
+      state.canEdit = isSystem || Object.keys(perms).length === 0 || '4' in perms;
+      await loadConfigData();
+      return;
+    }
+    if (!Array.isArray(meta.list)) {
+      metaError.value = '页面元数据不完整，当前皮肤暂不支持该页面';
+      return;
+    }
+
+    // 权限位依赖用户信息（isSystemAdmin / permission），先确保已加载，避免首次进入页面时按钮被误隐藏
+    if (!userStore.userInfo) {
+      try {
+        await userStore.fetchUserInfo();
+      } catch {
+        /* 未登录时由路由守卫处理 */
+      }
+    }
+
+    await logic.loadFields(typePath.value);
+    installColumnPrefs();
+    await loadChartData();
+    await loadData();
+  } catch (ex) {
+    metaError.value = ex instanceof Error ? `页面元数据加载失败：${ex.message}` : '页面元数据加载失败，当前皮肤可能暂不支持该页面';
+  } finally {
+    initializing.value = false;
+  }
 }
 
 async function loadData() {
   loading.value = true;
+  dataError.value = '';
+  selectedKeys.value = [];
   try {
-    const res = await cubeApi.page.getList(typePath.value, {
-      pageIndex: pagination.current - 1,
-      pageSize: pagination.pageSize,
-      ...searchForm,
-    });
-    tableData.value = res.data || [];
-    statData.value = (res.stat as Record<string, unknown>) ?? null;
-    if (res.page) pagination.total = Number(readFieldValue(res.page, 'totalCount')) || 0;
+    logic.setPagination(pagination.current, pagination.pageSize);
+    await logic.loadData(typePath.value, buildSearchParams(searchFields.value, searchForm));
+    tableData.value = treeField.value
+      ? buildTreeRows(state.tableData, state.pkField, treeField.value)
+      : [...state.tableData];
+    statData.value = (state.statData as Record<string, unknown> | null) ?? null;
+    pagination.total = state.pagination.totalCount;
+  } catch (ex: any) {
+    tableData.value = [];
+    statData.value = null;
+    const status = ex?.response?.status;
+    dataError.value = status === 403 ? '没有查看权限' : ex?.message || '数据加载失败';
   } finally {
     loading.value = false;
   }
@@ -267,71 +642,601 @@ async function loadData() {
 
 async function loadChartData() {
   try {
-    const res = await cubeApi.page.getChartData(typePath.value);
-    chartList.value = normalizeChartList(res.data);
+    chartList.value = normalizeChartList(await logic.loadChart(typePath.value));
   } catch {
     chartList.value = [];
   }
 }
 
+// ── 配置页 ──
+async function loadConfigData() {
+  configLoading.value = true;
+  configError.value = '';
+  try {
+    const res = await cubeApi.page.getList(typePath.value, {});
+    const data = (res.data && typeof res.data === 'object' && !Array.isArray(res.data) ? res.data : {}) as Record<string, unknown>;
+    Object.keys(configData).forEach((key) => delete configData[key]);
+    for (const field of configFields.value) {
+      const sourceKey = resolveModelKey(field, data);
+      if (sourceKey in data) configData[formKeyOf(field, configData)] = data[sourceKey];
+    }
+  } catch (ex) {
+    configError.value = ex instanceof Error ? ex.message : '配置加载失败';
+  } finally {
+    configLoading.value = false;
+  }
+}
+
+async function saveConfig() {
+  configSaving.value = true;
+  configError.value = '';
+  try {
+    // 配置页保存同样按映射键提交
+    const data: Record<string, unknown> = {};
+    for (const field of configFields.value) {
+      const key = formKeyOf(field, configData);
+      if (key in configData) data[field.mapField || field.name] = normalizeFieldValue(field, configData[key]);
+    }
+    await cubeApi.client.put(typePath.value, data);
+    Message.success('保存成功');
+    await loadConfigData();
+  } catch (ex) {
+    configError.value = ex instanceof Error ? ex.message : '保存失败';
+  } finally {
+    configSaving.value = false;
+  }
+}
+
+// ── 搜索 / 分页 / 排序 ──
+function handleSearch() {
+  pagination.current = 1;
+  void loadData();
+}
+
+function handleReset() {
+  Object.keys(searchForm).forEach((key) => delete searchForm[key]);
+  pagination.current = 1;
+  void loadData();
+}
+
+function onPageChange(page: number) {
+  pagination.current = page;
+  void loadData();
+}
+
+function onPageSizeChange(size: number) {
+  pagination.pageSize = size;
+  pagination.current = 1;
+  void loadData();
+}
+
+function onTableChange(_data: unknown[], extra: { type?: string; sorter?: { field?: string; direction?: 'ascend' | 'descend' } }) {
+  if (extra?.type !== 'sorter' || !extra.sorter?.field) return;
+  // 服务端排序：sort 字段 + desc 标志
+  (searchForm as Record<string, unknown>).sort = extra.sorter.field;
+  (searchForm as Record<string, unknown>).desc = extra.sorter.direction === 'descend';
+  pagination.current = 1;
+  void loadData();
+}
+
+function refresh() {
+  void loadData();
+}
+
+function toggleView() {
+  viewMode.value = toggleListView(viewMode.value);
+}
+
+watch(viewMode, (mode) => {
+  if (!shouldDisposeCharts(mode)) return;
+  for (const instance of chartInstances.value) instance?.dispose();
+  chartInstances.value = [];
+});
+
 function setChartRef(el: HTMLElement | null, idx: number) {
   if (!el) return;
-  nextTick(() => {
+  if (chartTimer) clearTimeout(chartTimer);
+  chartTimer = setTimeout(() => {
     if (chartInstances.value[idx]) chartInstances.value[idx].dispose();
     const instance = markRaw(echarts.init(el));
-    if (chartList.value[idx]) instance.setOption(chartList.value[idx]);
+    const option = chartList.value[idx] as { option?: unknown } | undefined;
+    instance.setOption((option?.option ?? option ?? {}) as any);
     chartInstances.value[idx] = instance;
-  });
+    chartTimer = null;
+  }, 0);
 }
 
 function onChartResize() {
-  for (const inst of chartInstances.value) { inst?.resize(); }
+  for (const instance of chartInstances.value) instance?.resize();
 }
 
-function onPageChange(page: number) { pagination.current = page; loadData(); }
-function onPageSizeChange(size: number) { pagination.pageSize = size; pagination.current = 1; loadData(); }
-function onSelectionChange(keys: (string | number)[]) { selectedKeys.value = keys; }
+// ── 选择 ──
+function onSelect(keys: (string | number)[]) {
+  selectedKeys.value = keys;
+}
+
 function onSelectAll(checked: boolean) {
-  selectedKeys.value = checked
-    ? tableData.value.map((row) => readRowId(row)).filter((key): key is string | number => key != null)
-    : [];
+  selectedKeys.value = checked ? collectTableKeys(tableData.value) : [];
 }
-function handleSearch() { pagination.current = 1; loadData(); }
-function handleReset() { Object.keys(searchForm).forEach((k) => delete searchForm[k]); pagination.current = 1; loadData(); }
 
-function handleAdd() { isEdit.value = false; Object.keys(formData).forEach((k) => delete formData[k]); formError.value = ''; formVisible.value = true; }
-function handleEdit(row: Record<string, any>) { isEdit.value = true; Object.keys(formData).forEach((k) => delete formData[k]); Object.assign(formData, row); formError.value = ''; formVisible.value = true; }
+function collectTableKeys(rows: Record<string, unknown>[]): (string | number)[] {
+  const keys: (string | number)[] = [];
+  const walk = (items: Record<string, unknown>[]) => {
+    for (const row of items) {
+      const id = readRowId(row);
+      if (id != null) keys.push(id);
+      const children = (row as { children?: Record<string, unknown>[] }).children;
+      if (children?.length) walk(children);
+    }
+  };
+  walk(rows);
+  return keys;
+}
 
-async function handleFormSubmit() {
-  const invalid = validateRequiredFields(formFields.value as any, formData);
-  if (invalid.length) {
-    formError.value = invalid.map((e) => e.message).join('；');
+// ── 新增 / 编辑 ──
+function clearForm() {
+  Object.keys(formData).forEach((key) => delete formData[key]);
+  Object.keys(formErrors).forEach((key) => delete formErrors[key]);
+  formError.value = '';
+  formRecordId.value = undefined;
+}
+
+function toFormValue(field: DataField, value: unknown): unknown {
+  if (value === null || value === undefined) return value;
+  const type = (field.typeName ?? '').toLowerCase();
+  if (type === 'datetime' || type === 'datetimeoffset') return formatDateTimeValue(value, true);
+  if (type === 'date') return formatDateTimeValue(value, false);
+  return value;
+}
+
+function formatDateTimeValue(value: unknown, withTime: boolean): string {
+  const text = String(value).trim();
+  const match = /^(\d{4})-(\d{2})-(\d{2})(?:[T\s](\d{2}):(\d{2})(?::(\d{2}))?)?/.exec(text);
+  if (!match) return text;
+  const date = `${match[1]}-${match[2]}-${match[3]}`;
+  return withTime ? `${date} ${match[4] ?? '00'}:${match[5] ?? '00'}:${match[6] ?? '00'}` : date;
+}
+
+function openAdd() {
+  isEdit.value = false;
+  clearForm();
+  formVisible.value = true;
+}
+
+function openEdit(row: Record<string, unknown>) {
+  isEdit.value = true;
+  clearForm();
+  const id = readRowId(row);
+  formRecordId.value = id;
+  for (const field of formFields.value) {
+    const sourceKey = resolveModelKey(field, row);
+    const value = field.mapField ? row[sourceKey] ?? row[field.name] : row[sourceKey];
+    if (value !== undefined) formData[formKeyOf(field, formData)] = toFormValue(field, value);
+  }
+  if (id != null) {
+    const pkKey = resolveModelKey({ name: state.pkField }, formData);
+    formData[pkKey] = id;
+  }
+  formVisible.value = true;
+}
+
+async function submitForm(): Promise<boolean> {
+  formError.value = '';
+  const errors = validateFields(formFields.value, formData);
+  Object.keys(formErrors).forEach((key) => delete formErrors[key]);
+  if (errors.length) {
+    for (const item of errors) formErrors[item.field] = item.message;
+    formError.value = formatFieldErrors(errors);
+    Message.warning(formError.value);
+    return false;
+  }
+
+  formLoading.value = true;
+  try {
+    const data = buildSubmitData(formFields.value, formData, state.pkField, isEdit.value);
+    if (isEdit.value) await logic.update_(typePath.value, data);
+    else await logic.add(typePath.value, data);
+    Message.success(isEdit.value ? '编辑成功' : '新增成功');
+    await loadData();
+    return true;
+  } catch (ex) {
+    if (ex instanceof ApiError) {
+      for (const item of ex.fieldErrors ?? []) formErrors[item.field] = item.message;
+      formError.value = ex.message || '操作失败';
+    } else {
+      formError.value = ex instanceof Error ? ex.message : '操作失败';
+    }
+    Message.error(formError.value);
+    return false;
+  } finally {
+    formLoading.value = false;
+  }
+}
+
+// ── 详情 ──
+async function openDetail(row: Record<string, unknown>) {
+  Object.keys(detailData).forEach((key) => delete detailData[key]);
+  Object.assign(detailData, row);
+  detailVisible.value = true;
+  const id = readRowId(row);
+  if (id == null) return;
+  try {
+    const detail = await logic.getDetail<Record<string, unknown>>(typePath.value, id);
+    if (detail && typeof detail === 'object') Object.assign(detailData, detail);
+  } catch {
+    // 详情接口失败时保留行数据
+  }
+}
+
+function detailLink(field: DataField) {
+  return resolveFieldLink(field, detailData);
+}
+
+// ── 删除 / 恢复 ──
+const softDeleteField = computed(() =>
+  allListFields.value.find((field) => ['deleted', 'isdeleted'].includes((field.name ?? '').toLowerCase()))?.name,
+);
+
+function isDeletedRow(row: Record<string, unknown>): boolean {
+  const name = softDeleteField.value;
+  if (!name) return false;
+  const value = rawFieldValue(row, { name } as DataField);
+  return value === true || value === 1 || value === '1' || value === 'True' || value === 'true';
+}
+
+async function handleDelete(row: Record<string, unknown>) {
+  const id = readRowId(row);
+  if (id == null) return;
+  try {
+    await logic.remove(typePath.value, id);
+    Message.success('删除成功');
+    await loadData();
+  } catch (ex) {
+    Message.error(ex instanceof Error ? ex.message : '删除失败');
+  }
+}
+
+async function handleRestore(row: Record<string, unknown>) {
+  const id = readRowId(row);
+  if (id == null) return;
+  try {
+    await logic.restore(typePath.value, id);
+    Message.success('恢复成功');
+    await loadData();
+  } catch (ex) {
+    Message.error(ex instanceof Error ? ex.message : '恢复失败');
+  }
+}
+
+function handleBatchDelete() {
+  if (!selectedKeys.value.length) return;
+  Modal.confirm({
+    title: '批量删除',
+    content: `确认删除选中的 ${selectedKeys.value.length} 条记录？`,
+    okButtonProps: { status: 'danger' },
+    onOk: async () => {
+      try {
+        await logic.deleteSelect(typePath.value, selectedKeys.value);
+        Message.success('批量删除成功');
+        selectedKeys.value = [];
+        await loadData();
+      } catch (ex) {
+        Message.error(ex instanceof Error ? ex.message : '批量删除失败');
+      }
+    },
+  });
+}
+
+function handleDeleteAll() {
+  // 占位：按条件删除必须显式携带业务条件，默认不向普通用户开放
+}
+
+// ── 导出 / 导入 ──
+function handleExport(format: string) {
+  if (!format) return;
+  window.open(logic.getExportUrl(typePath.value, format), '_blank');
+}
+
+const importInput = ref<HTMLInputElement | null>(null);
+const actionInput = ref<HTMLInputElement | null>(null);
+
+function chooseImport() {
+  importInput.value?.click();
+}
+
+async function onImportFile(event: Event) {
+  const input = event.target as HTMLInputElement;
+  const file = input.files?.[0];
+  input.value = '';
+  if (!file) return;
+  try {
+    const res = await logic.importFile(typePath.value, file);
+    Message.success(res.message || '导入成功');
+    await loadData();
+  } catch (ex) {
+    Message.error(ex instanceof Error ? ex.message : '导入失败');
+  }
+}
+
+// ── 自定义工具栏 ──
+function toolbarButtonType(item: ToolbarItem): 'primary' | 'secondary' | 'outline' {
+  const type = (item.type ?? '').toLowerCase();
+  if (type === 'primary') return 'primary';
+  if (type === 'outline') return 'outline';
+  return 'secondary';
+}
+
+function toolbarButtonStatus(item: ToolbarItem): 'success' | 'warning' | 'danger' | 'normal' | undefined {
+  const type = (item.type ?? '').toLowerCase();
+  if (type === 'success' || type === 'warning' || type === 'danger') return type;
+  return undefined;
+}
+
+function currentQuery(): Record<string, unknown> {
+  return buildSearchParams(searchFields.value, searchForm);
+}
+
+function withSelectedParams(item: ToolbarItem): Record<string, unknown> {
+  const params: Record<string, unknown> = {};
+  for (const name of item.include ?? []) {
+    if (name.toLowerCase() === 'keys') {
+      // 后端约定：keys 为选中行主键的逗号串（MenuController.RefreshName 等）
+      params.keys = selectedKeys.value.join(',');
+    } else {
+      params[name] = (searchForm as Record<string, unknown>)[name] ?? currentQuery()[name];
+    }
+  }
+  return params;
+}
+
+function runDataAction(field: DataField, record: Record<string, unknown>) {
+  const id = readRowId(record);
+  const action = field.dataAction ?? '';
+  if (!action) return;
+  const params = id == null ? {} : { id };
+  return cubeApi.client
+    .request({ url: `${typePath.value}/${action}`, method: 'POST', params })
+    .then(() => {
+      Message.success('操作成功');
+      return loadData();
+    })
+    .catch((ex) => Message.error(ex instanceof Error ? ex.message : '操作失败'));
+}
+
+function runToolbarItem(item: ToolbarItem) {
+  if (item.requiresSelection && !selectedKeys.value.length) {
+    Message.warning('请先选择数据');
     return;
   }
-  formError.value = '';
-  submitLoading.value = true;
+  const exec = async () => {
+    if (item.kind === 'link') {
+      const url = item.url ?? '';
+      const query = item.appendQuery ? new URLSearchParams(currentQuery() as any).toString() : '';
+      const target = url + (query ? (url.includes('?') ? '&' : '?') + query : '');
+      window.open(target, item.target || '_self');
+      return;
+    }
+    if (item.kind === 'upload') {
+      pendingAction.value = item;
+      actionInput.value?.click();
+      return;
+    }
+    const params = withSelectedParams(item);
+    const method = (item.method || 'GET').toUpperCase();
+    try {
+      await cubeApi.client.request({
+        url: `${typePath.value}/${item.action}`,
+        method,
+        params: method === 'GET' ? params : undefined,
+        data: method === 'GET' ? undefined : params,
+      });
+      Message.success('操作成功');
+      await loadData();
+    } catch (ex) {
+      Message.error(ex instanceof Error ? ex.message : '操作失败');
+    }
+  };
+
+  if (item.confirm) {
+    Modal.confirm({ title: item.displayName || item.name, content: item.confirm, onOk: exec });
+  } else {
+    void exec();
+  }
+}
+
+const pendingAction = ref<ToolbarItem | null>(null);
+
+async function onActionFile(event: Event) {
+  const input = event.target as HTMLInputElement;
+  const file = input.files?.[0];
+  input.value = '';
+  const item = pendingAction.value;
+  pendingAction.value = null;
+  if (!file || !item) return;
+  const form = new FormData();
+  form.append('file', file);
   try {
-    if (isEdit.value) await cubeApi.page.update(typePath.value, formData);
-    else await cubeApi.page.add(typePath.value, formData);
-    Message.success(isEdit.value ? '编辑成功' : '新增成功');
-    formVisible.value = false;
-    loadData();
-  } catch { Message.error('操作失败'); } finally { submitLoading.value = false; }
+    await cubeApi.client.request({
+      url: `${typePath.value}/${item.action}`,
+      method: 'POST',
+      data: form,
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
+    Message.success('上传成功');
+    await loadData();
+  } catch (ex) {
+    Message.error(ex instanceof Error ? ex.message : '上传失败');
+  }
 }
 
-function handleDetail(row: Record<string, any>) { Object.keys(detailData).forEach((k) => delete detailData[k]); Object.assign(detailData, row); detailVisible.value = true; }
-async function handleDelete(row: Record<string, any>) {
-  const id = readRowId(row);
-  if (id == null) { Message.error('未找到主键字段，无法删除'); return; }
-  await cubeApi.page.remove(typePath.value, id);
-  Message.success('删除成功');
-  loadData();
+// ── 高级（开发模式 + 系统管理员） ──
+function handleDevelop(action: unknown) {
+  const act = String(action ?? '');
+  if (!act) return;
+  const labels: Record<string, string> = {
+    Backup: '备份数据',
+    BackupAndExport: '备份并导出',
+    Restore: '还原备份',
+    Clear: '清空数据表',
+  };
+  Modal.confirm({
+    title: labels[act] ?? act,
+    content: act === 'Clear' ? '将清空当前实体全部数据，且不可恢复，确认继续？' : `确认执行「${labels[act] ?? act}」？`,
+    okButtonProps: { status: act === 'Clear' ? 'danger' : 'normal' },
+    onOk: async () => {
+      try {
+        const res = await cubeApi.client.get(`${typePath.value}/Develop`, { params: { act } });
+        Message.success(res.data?.message || '操作成功');
+        if (act !== 'Backup') await loadData();
+      } catch (ex) {
+        Message.error(ex instanceof Error ? ex.message : '操作失败');
+      }
+    },
+  });
 }
-async function handleBatchDelete() { if (!selectedKeys.value.length) return; await cubeApi.page.deleteSelect(typePath.value, selectedKeys.value); Message.success('批量删除成功'); selectedKeys.value = []; loadData(); }
-function handleExport(format: string) { window.open(cubeApi.page.getExportUrl(typePath.value, format), '_blank'); }
-function handleImportSuccess() { Message.success('导入成功'); loadData(); }
 
-watch(typePath, () => { pagination.current = 1; loadFields().then(loadData); loadChartData(); });
-onMounted(() => { loadFields().then(loadData); loadChartData(); window.addEventListener('resize', onChartResize); });
-onBeforeUnmount(() => { window.removeEventListener('resize', onChartResize); for (const inst of chartInstances.value) { inst?.dispose(); } });
+function onRowDblclick(record: Record<string, unknown>) {
+  if (state.pageSetting?.enableTableDoubleClick === false) return;
+  if (canEdit.value) openEdit(record);
+  else void openDetail(record);
+}
+
+function statValue(field: DataField): string {
+  if (!statData.value) return '';
+  const value = rawFieldValue(statData.value, field);
+  if (value === null || value === undefined || value === '') return '';
+  return formatFieldValue(field, value);
+}
+
+// ── 生命周期 ──
+watch(
+  typePath,
+  () => {
+    pagination.current = 1;
+    Object.keys(searchForm).forEach((key) => delete searchForm[key]);
+    state.listFields = [];
+    state.searchFields = [];
+    state.addFields = [];
+    state.editFields = [];
+    state.detailFields = [];
+    state.tableData = [];
+    allListFields.value = [];
+    tableData.value = [];
+    statData.value = null;
+    chartList.value = [];
+    selectedKeys.value = [];
+    viewMode.value = 'table';
+    void loadMeta();
+  },
+);
+
+onMounted(() => {
+  void loadMeta();
+  window.addEventListener('resize', onChartResize);
+});
+
+onBeforeUnmount(() => {
+  window.removeEventListener('resize', onChartResize);
+  if (chartTimer) clearTimeout(chartTimer);
+  for (const instance of chartInstances.value) instance?.dispose();
+});
 </script>
+
+<style scoped>
+.dynamic-page {
+  padding: 0 16px 16px;
+}
+
+.page-loading {
+  display: block;
+  padding: 48px 0;
+}
+
+.page-alert {
+  margin-bottom: 12px;
+}
+
+.config-card {
+  margin-bottom: 16px;
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.chart-card {
+  margin-bottom: 16px;
+}
+
+.chart-item {
+  width: 100%;
+  height: 400px;
+}
+
+.stat-row {
+  padding: 8px 16px;
+  background: var(--color-fill-2);
+  border-radius: 4px;
+  margin-top: -1px;
+}
+
+.stat-title {
+  font-weight: 600;
+}
+
+.stat-item {
+  margin-left: 16px;
+  font-size: 13px;
+}
+
+.field-description {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--color-text-3);
+  line-height: 1.4;
+}
+
+.detail-value {
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+.hidden-input {
+  display: none;
+}
+
+.cell-image {
+  max-width: 64px;
+  max-height: 40px;
+  border-radius: 4px;
+}
+
+.cell-color-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.cell-color {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
+  border: 1px solid var(--color-border-2);
+}
+
+.cell-icon {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.cell-dict {
+  color: var(--color-text-1);
+}
+</style>

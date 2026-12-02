@@ -48,7 +48,10 @@ public class StudentController : EntityController<Student, StudentModel>
 
         //PageSetting.EnableToolbar = false;
 
-        return base.Search(p);
+        var start = p["dtStart"].ToDateTime();
+        var end = p["dtEnd"].ToDateTime();
+
+        return Student.Search(-1, -1, start, end, p["q"], p);
     }
 
     public ActionResult Call(String teacher)

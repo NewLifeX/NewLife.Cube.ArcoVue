@@ -128,6 +128,26 @@ public partial class Class : Entity<Class>, ITenantScope
     #endregion
 
     #region 高级查询
+    /// <summary>按关键字与更新时间查询班级</summary>
+    /// <param name="start">更新时间起始</param>
+    /// <param name="end">更新时间截止</param>
+    /// <param name="key">关键字，匹配名称/设备型号/备注</param>
+    /// <param name="page">分页参数</param>
+    /// <returns>班级列表</returns>
+    public static IList<Class> Search(DateTime start, DateTime end, String key, PageParameter page)
+    {
+        var exp = new WhereExpression();
+
+        if (start > DateTime.MinValue) exp &= _.UpdateTime >= start;
+        if (end > DateTime.MinValue) exp &= _.UpdateTime < end;
+        if (!key.IsNullOrEmpty())
+        {
+            var key2 = key.Trim();
+            exp &= _.Name.Contains(key2) | _.Model.Contains(key2) | _.Remark.Contains(key2);
+        }
+
+        return FindAll(exp, page);
+    }
 
     // Select Count(Id) as Id,Category From Class Where CreateTime>'2020-01-24 00:00:00' Group By Category Order By Id Desc limit 20
     //static readonly FieldCache<Class> _CategoryCache = new FieldCache<Class>(nameof(Category))

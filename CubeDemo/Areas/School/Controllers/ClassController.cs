@@ -74,10 +74,7 @@ public class ClassController : EntityController<Class, ClassModel>
         var start = p["dtStart"].ToDateTime();
         var end = p["dtEnd"].ToDateTime();
 
-        var exp = new WhereExpression();
-        // var  list = Class.Search(start, end, p["Q"], p);
-        var list = Class.FindAll(exp, p);
-        return list;
+        return Class.Search(start, end, p["q"], p);
     }
 
     /// <summary>获取字段信息</summary>

@@ -7,7 +7,7 @@
     <Description>魔方ArcoVue前端皮肤包，基于Vue3+Arco Design Vue，提供开箱即用的管理后台前端。字节跳动开源设计语言，支持动态菜单、字段元数据驱动的列表和表单、CRUD操作、OAuth登录等功能。引用NuGet包即可获得完整前端，无需前端开发。</Description>
     <Company>新生命开发团队</Company>
     <Copyright>©2002-2026 NewLife</Copyright>
-    <VersionPrefix>1.0</VersionPrefix>
+    <VersionPrefix>1.1</VersionPrefix>
     <VersionSuffix>$([System.DateTime]::UtcNow.ToString(`yyyy.MMdd`))</VersionSuffix>
     <Version>$(VersionPrefix).$(VersionSuffix)</Version>
     <FileVersion>$(Version)</FileVersion>
@@ -32,7 +32,7 @@
     <RepositoryUrl>https://github.com/NewLifeX/NewLife.Cube.ArcoVue</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <PackageTags>新生命团队;X组件;NewLife;$(AssemblyName);Vue;ArcoDesign</PackageTags>
-    <PackageReleaseNotes>初始独立版本：从 NewLife.Cube 拆分为独立皮肤仓库，默认引用 NewLife.Cube NuGet 与 @newlifex/cube npm 包，前端产物嵌入 DLL。</PackageReleaseNotes>
+    <PackageReleaseNotes>补齐第三代魔方前端能力：实体页支持列设置、树形表格、导入导出、图表与开发操作；登录支持验证码、MFA、多租户与待激活，新增注册、找回密码、账号激活与账号中心；新增个人资料与安全设置、菜单搜索、多标签页持久化、界面语言与深浅主题；统一字段控件并修复时长控件空值、映射字段提交与关键字搜索；新增 91 个 Vitest 单元用例与 98 个 Playwright E2E 用例；升级 NewLife.Cube 到 6.17.2026.1202、Microsoft.SourceLink.GitHub 到 11.0.100 最新正式版</PackageReleaseNotes>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PublishRepositoryUrl>true</PublishRepositoryUrl>
     <EmbedUntrackedSources>true</EmbedUntrackedSources>
@@ -58,7 +58,7 @@
   </ItemGroup>
 
   <ItemGroup Condition="'$(GITHUB_ACTIONS)' == 'true'">
-    <PackageReference Include="Microsoft.SourceLink.GitHub" Version="10.0.403">
+    <PackageReference Include="Microsoft.SourceLink.GitHub" Version="11.0.100">
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>

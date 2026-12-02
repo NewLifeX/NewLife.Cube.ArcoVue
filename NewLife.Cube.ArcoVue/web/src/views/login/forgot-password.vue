@@ -89,7 +89,7 @@ const startCountdown = (seconds = 60) => {
   }, 1000);
 };
 
-const confirmPwdValidator = (_: unknown, value: string, callback: (msg?: string) => void) => {
+const confirmPwdValidator = (value: string, callback: (msg?: string) => void) => {
   if (value !== form.newPassword) callback('两次密码不一致');
   else callback();
 };

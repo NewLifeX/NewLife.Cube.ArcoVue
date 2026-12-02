@@ -140,7 +140,7 @@
     v-else
     :model-value="value ?? ''"
     :disabled="disabled"
-    :type="inputType"
+    :type="inputType as 'text'"
     :placeholder="`请输入${label}`"
     allow-clear
     @change="(v: string) => emit('update:value', v)"

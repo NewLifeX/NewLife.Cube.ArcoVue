@@ -1,15 +1,6 @@
-# NewLife.Cube.ArcoVue 前端源码
+# NewLife.Cube.ArcoVue/web
 
-基于 **Vue 3 + Arco Design Vue + Vite** 的魔方管理后台前端。
-
-## 技术栈
-
-- Vue 3
-- Arco Design Vue（字节跳动开源组件库）
-- Vite 6
-- Pinia 3
-- TypeScript
-- pnpm
+魔方 ArcoVue 皮肤前端，基于 Vue 3 + Arco Design Vue + Vite。
 
 ## 开发
 
@@ -18,29 +9,34 @@ pnpm install
 pnpm dev
 ```
 
-## 构建
+开发服务器默认 http://localhost:5183，`/Admin`、`/Cube`、`/Sso`、`/api` 请求代理到 http://localhost:7116。
 
-构建产物输出到 `../wwwroot/`，嵌入 .NET 程序集作为静态资源：
+## 构建
 
 ```bash
 pnpm build
 ```
 
-## 目录结构
+产物输出到 `../wwwroot`，由 `NewLife.Cube.ArcoVue.csproj` 嵌入 DLL。
 
+## 共享包
+
+默认使用 npm 包 `@newlifex/cube`（精确版本，lockfile 固定）。本地联调：
+
+```bash
+# 在 ../NewLife.Cube 中先构建
+pnpm --filter @newlifex/cube build
+
+# 在 web 目录链接本地包
+pnpm link:local
+
+# 恢复发布版
+pnpm unlink:local
 ```
-web/
-├── src/
-│   ├── api/          # API 调用层（复用 @newlifex/cube）
-│   ├── components/   # 组件
-│   ├── layouts/      # 布局组件
-│   ├── router/       # 路由配置
-│   ├── stores/       # Pinia 状态管理
-│   ├── views/        # 页面视图
-│   ├── App.vue
-│   └── main.ts
-├── index.html
-├── vite.config.ts
-├── tsconfig.json
-└── package.json
+
+## 检查
+
+```bash
+pnpm test:unit
+pnpm build
 ```

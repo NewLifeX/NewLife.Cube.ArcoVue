@@ -21,10 +21,10 @@ export default defineConfig({
   server: {
     port: 5183,
     proxy: {
-      '/Admin': { target: 'http://localhost:5000', changeOrigin: true },
-      '/Cube': { target: 'http://localhost:5000', changeOrigin: true },
-      '/Sso': { target: 'http://localhost:5000', changeOrigin: true },
-      '/api': { target: 'http://localhost:5000', changeOrigin: true },
+      '/Admin': { target: 'http://localhost:7116', changeOrigin: true },
+      '/Cube': { target: 'http://localhost:7116', changeOrigin: true },
+      '/Sso': { target: 'http://localhost:7116', changeOrigin: true },
+      '/api': { target: 'http://localhost:7116', changeOrigin: true },
     },
   },
   build: {

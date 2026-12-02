@@ -43,7 +43,7 @@
         <a-button @click="toggleView">{{ viewMode === 'table' ? '图表' : '表格' }}</a-button>
       </a-space>
       <a-space>
-        <a-dropdown v-if="canExport" @select="handleExport">
+        <a-dropdown v-if="canExport" @select="(value: unknown) => handleExport(String(value ?? ''))">
           <a-button>导出 <icon-down /></a-button>
           <template #content>
             <a-doption value="Excel">导出 Excel</a-doption>
@@ -69,7 +69,9 @@
       :loading="loading"
       :scroll="{ x: tableScrollX }"
       :pagination="pagination"
-      :row-selection="{ type: 'checkbox', showCheckedAll: true, selectedRowKeys: selectedKeys, onSelectionChange: onSelectionChange }"
+      :row-selection="{ type: 'checkbox', showCheckedAll: true, selectedRowKeys: selectedKeys }"
+      @select="onSelectionChange"
+      @select-all="onSelectAll"
       row-key="id"
       :bordered="{ cell: true }"
       @page-change="onPageChange"
@@ -285,6 +287,9 @@ function onChartResize() {
 function onPageChange(page: number) { pagination.current = page; loadData(); }
 function onPageSizeChange(size: number) { pagination.pageSize = size; pagination.current = 1; loadData(); }
 function onSelectionChange(keys: (string | number)[]) { selectedKeys.value = keys; }
+function onSelectAll(checked: boolean) {
+  selectedKeys.value = checked ? tableData.value.map(row => row.id as string | number) : [];
+}
 function handleSearch() { pagination.current = 1; loadData(); }
 function handleReset() { Object.keys(searchForm).forEach((k) => delete searchForm[k]); pagination.current = 1; loadData(); }
 

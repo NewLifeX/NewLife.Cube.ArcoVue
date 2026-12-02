@@ -21,13 +21,13 @@
       v-for="(part, index) in spanPartsList"
       :key="index"
       :model-value="part.value"
-      :min="0"
       :max="part.max"
       :precision="part.precision"
       :disabled="disabled"
       :placeholder="part.placeholder"
       style="width: 88px"
       @change="(v: any) => onSpanChange(index, v)"
+      @update:model-value="(v: any) => onSpanChange(index, v)"
     />
   </div>
 
@@ -35,36 +35,33 @@
     v-else-if="widget === 'switch'"
     :model-value="!!value"
     :disabled="disabled"
-    @change="(v: any) => emit('update:value', v)"
+    @update:model-value="(v: any) => emit('update:value', !!v)"
   />
 
-  <a-select
-    v-else-if="isSelectWidget"
-    :model-value="selectValue"
-    :multiple="isMulti"
+  <LovSelect
+    v-else-if="isLovWidget"
+    :field="field"
+    :value="value"
     :disabled="disabled"
-    :allow-clear="true"
-    :placeholder="`请选择${label}`"
-    style="width: 100%"
-    @change="(v: any) => emit('update:value', normalizeSelectOut(v))"
-  >
-    <a-option v-for="opt in options" :key="opt.value" :value="opt.value" :label="opt.label" />
-  </a-select>
+    :parent-value="parentValue"
+    @update:value="(v) => emit('update:value', v)"
+  />
 
   <a-input-number
     v-else-if="widget === 'number' || widget === 'mapInput'"
     :model-value="toNumber(value)"
-    :precision="widget === 'number' ? precisionOf : 0"
+    :precision="precisionOf"
     :disabled="disabled"
     :placeholder="`请输入${label}`"
     style="width: 100%"
-    @change="(v: any) => emit('update:value', v ?? '')"
+    @update:model-value="(v: any) => emit('update:value', v ?? '')"
   />
 
   <a-date-picker
     v-else-if="widget === 'datetime' || widget === 'date'"
-    :model-value="value"
+    :model-value="dateValue"
     :show-time="widget === 'datetime'"
+    :value-format="widget === 'datetime' ? 'YYYY-MM-DD HH:mm:ss' : 'YYYY-MM-DD'"
     :disabled="disabled"
     :placeholder="`请选择${label}`"
     :allow-clear="true"
@@ -74,7 +71,8 @@
 
   <a-time-picker
     v-else-if="widget === 'time'"
-    :model-value="value"
+    :model-value="value ?? ''"
+    value-format="HH:mm:ss"
     :disabled="disabled"
     :placeholder="`请选择${label}`"
     :allow-clear="true"
@@ -82,13 +80,24 @@
     @change="(v: any) => emit('update:value', v ?? '')"
   />
 
+  <RichTextField
+    v-else-if="widget === 'html' || widget === 'markdown'"
+    :value="value"
+    :label="label"
+    :mode="widget === 'markdown' ? 'markdown' : 'html'"
+    :disabled="disabled"
+    @update:value="(v) => emit('update:value', v)"
+  />
+
+  <JsonField v-else-if="widget === 'json'" :value="value" :disabled="disabled" @update:value="(v) => emit('update:value', v)" />
+
   <a-textarea
-    v-else-if="isTextareaWidget"
+    v-else-if="widget === 'textarea' || widget === 'code'"
     :model-value="value ?? ''"
     :disabled="disabled"
     :placeholder="`请输入${label}`"
     :auto-size="{ minRows: 3 }"
-    @change="(v: string) => emit('update:value', v)"
+    @update:model-value="(v: string) => emit('update:value', v)"
   />
 
   <a-input-password
@@ -97,42 +106,45 @@
     :disabled="disabled"
     :placeholder="`请输入${label}`"
     allow-clear
-    @change="(v: string) => emit('update:value', v)"
+    @update:model-value="(v: string) => emit('update:value', v)"
   />
 
-  <a-input
-    v-else-if="widget === 'color'"
-    :model-value="value ?? ''"
-    :disabled="disabled"
-    placeholder="请输入颜色值，如 #1677ff"
-    allow-clear
-    @change="(v: string) => emit('update:value', v)"
-  >
-    <template #prefix>
-      <span class="field-color-dot" :style="{ background: value || '#000000' }" />
-    </template>
-  </a-input>
-
-  <!-- 图片 / 附件：字段值即地址，给出预览与地址输入（上传由业务页处理） -->
-  <div v-else-if="widget === 'image'" class="field-image">
-    <img v-if="value" :src="value" alt="" class="field-image__preview" />
+  <div v-else-if="widget === 'color'" class="field-color">
+    <a-color-picker
+      :model-value="String(value ?? '#165dff')"
+      :disabled="disabled"
+      @change="(v: string) => emit('update:value', v)"
+    />
     <a-input
       :model-value="value ?? ''"
       :disabled="disabled"
-      placeholder="图片地址"
+      placeholder="请输入颜色值，如 #1677ff"
       allow-clear
-      @change="(v: string) => emit('update:value', v)"
+      @update:model-value="(v: string) => emit('update:value', v)"
     />
   </div>
 
-  <a-input
-    v-else-if="widget === 'file'"
-    :model-value="value ?? ''"
+  <IconSelect
+    v-else-if="widget === 'icon'"
+    :value="String(value ?? '')"
     :disabled="disabled"
-    placeholder="附件地址"
-    allow-clear
-    @change="(v: string) => emit('update:value', v)"
+    @update:value="(v) => emit('update:value', v)"
   />
+
+  <!-- 图片 / 附件：支持上传与地址手填 -->
+  <UploadField
+    v-else-if="widget === 'image' || widget === 'file'"
+    :field="field"
+    :value="value"
+    :disabled="disabled"
+    :upload-type="uploadType"
+    :record-id="recordId"
+    @update:value="(v) => emit('update:value', v)"
+  />
+
+  <a-link v-else-if="widget === 'link' && field.url" :href="field.url" :target="field.target || '_self'">
+    {{ field.text || value || field.url }}
+  </a-link>
 
   <span v-else-if="widget === 'readonly'" class="field-readonly">{{ value ?? '-' }}</span>
 
@@ -143,7 +155,7 @@
     :type="inputType as 'text'"
     :placeholder="`请输入${label}`"
     allow-clear
-    @change="(v: string) => emit('update:value', v)"
+    @update:model-value="(v: string) => emit('update:value', v)"
   />
 </template>
 
@@ -158,11 +170,22 @@ import {
   timeSpanUnitOfDescription,
 } from '@newlifex/cube';
 import cubeApi from '@/api';
+import IconSelect from '@/components/IconSelect.vue';
+import JsonField from '@/components/JsonField.vue';
+import LovSelect from '@/components/LovSelect.vue';
+import RichTextField from '@/components/RichTextField.vue';
+import UploadField from '@/components/UploadField.vue';
 
 const props = defineProps<{
   field: DataField;
   value?: any;
   disabled?: boolean;
+  /** 实体路径（上传接口使用） */
+  uploadType?: string;
+  /** 主记录主键（编辑时关联附件） */
+  recordId?: number | string;
+  /** 级联父字段当前值（枚举子字典过滤） */
+  parentValue?: unknown;
 }>();
 
 const emit = defineEmits<{
@@ -173,9 +196,7 @@ const mapping = computed(() => resolveWidget(props.field));
 const widget = computed(() => mapping.value.widget);
 const label = computed(() => props.field.displayName || props.field.name);
 
-const isSelectWidget = computed(() => ['select', 'lov', 'lovMulti', 'mapSelect'].includes(widget.value));
-const isMulti = computed(() => widget.value === 'lovMulti' || !!mapping.value.props?.multiple);
-const isTextareaWidget = computed(() => ['textarea', 'html', 'markdown', 'code', 'json'].includes(widget.value));
+const isLovWidget = computed(() => ['select', 'lov', 'lovMulti', 'mapSelect'].includes(widget.value));
 
 /** 输入框原生类型：邮箱/电话/网址用浏览器校验，其余文本 */
 const inputType = computed(() => {
@@ -191,8 +212,13 @@ const inputType = computed(() => {
   }
 });
 
-/** 数值精度：percent/money 沿用字段 scale */
-const precisionOf = computed(() => Number(mapping.value.props?.precision ?? props.field.scale ?? 0) || 0);
+/** 数值精度：Decimal 使用 scale，整数固定 0，浮点不限制 */
+const precisionOf = computed(() => {
+  const type = (props.field.typeName ?? '').toLowerCase();
+  if (type === 'decimal') return Number(props.field.scale ?? 0);
+  if (type === 'double' || type === 'single' || type === 'float') return undefined;
+  return 0;
+});
 
 function toNumber(v: any): number | undefined {
   if (v === null || v === undefined || v === '') return undefined;
@@ -200,52 +226,33 @@ function toNumber(v: any): number | undefined {
   return Number.isNaN(n) ? undefined : n;
 }
 
-/** 下拉选项：后端 dataSource（引擎已随 props 透传） */
-const options = computed(() => {
-  const ds = (mapping.value.props?.dataSource ?? props.field.dataSource) as Record<string, string> | undefined;
-  if (!ds) return [] as { value: string; label: string }[];
-  return Object.entries(ds).map(([value, text]) => ({ value, label: text }));
-});
-
-/** 多选值归一：数组 / 逗号串 / JSON 串 */
-function toMultiArray(v: any): string[] {
-  if (v == null || v === '') return [];
-  if (Array.isArray(v)) return v.map(String);
-  const text = String(v).trim();
-  if (!text) return [];
-  try {
-    const parsed = JSON.parse(text);
-    if (Array.isArray(parsed)) return parsed.map(String);
-  } catch {
-    /* 非 JSON，按逗号串处理 */
-  }
-  return text.split(',').filter(Boolean);
-}
-
-const selectValue = computed(() => (isMulti.value ? toMultiArray(props.value) : (props.value ?? '')));
-
-function normalizeSelectOut(v: any): any {
-  if (!isMulti.value) return v ?? '';
-  const array = Array.isArray(v) ? v : toMultiArray(v);
-  return array.join(',');
-}
+/** 日期值：仅保留字符串，避免 Arco 组件内部对象与后端格式不一致 */
+const dateValue = computed(() => (props.value == null || props.value === '' ? undefined : String(props.value)));
 
 // ── 时长 ──
 const spanUnit = computed<TimeSpanUnit>(
   () => (mapping.value.props?.unit as TimeSpanUnit) ?? timeSpanUnitOfDescription(props.field.description),
 );
 const spanParts = ref<TimeSpanParts>(splitTimeSpan(props.value, spanUnit.value));
+/** 原始值为空时保持三格空置，避免“看起来已填 0 实际未提交” */
+const spanBlank = ref(props.value === null || props.value === undefined || props.value === '');
 watch(
   () => props.value,
   (v) => {
+    spanBlank.value = v === null || v === undefined || v === '';
     spanParts.value = splitTimeSpan(v, spanUnit.value);
   },
 );
 
 const spanPartsList = computed(() => [
-  { value: spanParts.value.hours, max: undefined, precision: 0, placeholder: '时' },
-  { value: spanParts.value.minutes, max: 59, precision: 0, placeholder: '分' },
-  { value: spanParts.value.seconds, max: 59, precision: spanUnit.value === 'milliseconds' ? 3 : 0, placeholder: '秒' },
+  { value: spanBlank.value ? undefined : spanParts.value.hours, max: undefined, precision: 0, placeholder: '时' },
+  { value: spanBlank.value ? undefined : spanParts.value.minutes, max: 59, precision: 0, placeholder: '分' },
+  {
+    value: spanBlank.value ? undefined : spanParts.value.seconds,
+    max: 59,
+    precision: spanUnit.value === 'milliseconds' ? 3 : 0,
+    placeholder: '秒',
+  },
 ]);
 
 const SPAN_KEYS: (keyof TimeSpanParts)[] = ['hours', 'minutes', 'seconds'];
@@ -298,29 +305,18 @@ watch(
   gap: 6px;
 }
 
-.field-color-dot {
-  display: inline-block;
-  width: 14px;
-  height: 14px;
-  border-radius: 3px;
-  border: 1px solid var(--color-border-2);
-}
-
-.field-readonly {
-  color: var(--color-text-3);
-}
-
-.field-image {
+.field-color {
   display: flex;
   align-items: center;
   gap: 8px;
   width: 100%;
 }
 
-.field-image__preview {
-  max-width: 72px;
-  max-height: 72px;
-  border-radius: 4px;
-  border: 1px solid var(--color-border-2);
+.field-readonly {
+  color: var(--color-text-3);
+}
+
+.field-area {
+  width: 100%;
 }
 </style>

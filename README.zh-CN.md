@@ -16,6 +16,15 @@
 - 字段元数据驱动：列表、表单、搜索与详情全部由后端 `meta` 动态渲染，新增实体无需前端开发。
 - 共享 npm 核心：基于 `@newlifex/cube` 的 API、页面逻辑、字段映射与认证，多皮肤共享框架无关核心。
 - 多皮肤切换：魔方自动发现已引用的皮肤包，通过 `SpaSkin` 设置切换。
+- 功能对齐 Cube.Vue / Cube.React：登录（验证码、MFA、租户、OAuth）、注册、找回密码、账号激活、工作台、账号中心（资料/安全）、树形表格、列设置、导入导出、开发操作、菜单搜索、多标签页、主题与界面语言。
+- 双层测试：Vitest 覆盖工具模块，Playwright 覆盖登录、导航、实体 CRUD、配置页、权限、账号中心与列表增强。
+
+## 文档索引
+
+- [需求文档](Doc/需求文档.md)
+- [功能清单](Doc/功能清单.md)
+- [架构设计](Doc/架构设计.md)
+- [多语言 README 规范](Doc/README多语言规范.md)
 
 ## 快速开始
 
@@ -65,6 +74,22 @@ pnpm test:unit
 dotnet build 魔方ArcoVue.slnx -c Release
 dotnet pack NewLife.Cube.ArcoVue/NewLife.Cube.ArcoVue.csproj -c Release -o out
 ```
+
+### E2E 测试
+
+`E2ETest/` 下的 Playwright 套件覆盖菜单全部页面，以及增删改查、配置、权限与导航交互：
+
+```bash
+# 演示站点（SQLite，http://localhost:7116）
+dotnet run --project CubeDemo/ArcoCubeDemo.csproj
+
+cd E2ETest
+pnpm install
+pnpm exec playwright install chromium
+pnpm test
+```
+
+站点端口不同可设置 `E2E_BASE_URL`（如 `http://localhost:7117`）；站点已在运行时设置 `E2E_NO_WEBSERVER=1`。管理员账号通过 `ADMIN_USER` / `ADMIN_PASS` 指定，默认 `admin` / `admin`。
 
 ## 发布
 

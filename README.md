@@ -16,6 +16,15 @@ The **ArcoVue skin** for the third-generation Web API front end of Cube (NewLife
 - Metadata driven: lists, forms, search and detail pages are rendered from backend `meta`; adding an entity needs no front-end work.
 - Shared npm core: uses `@newlifex/cube` for API, page logic, field mapping and auth; the framework-agnostic core is shared by all Cube skins.
 - Skin switching: Cube auto-discovers referenced skin packages; switch with the `SpaSkin` setting.
+- Feature parity with Cube.Vue / Cube.React: sign-in (captcha, MFA, tenant, OAuth), registration, password recovery, account activation, workbench, account center (profile/security), tree tables, column settings, import/export, developer actions, menu search, multi-tab navigation, theming and UI language.
+- Two test layers: Vitest for utility modules, Playwright for sign-in, navigation, entity CRUD, config pages, permissions, account center and list enhancements.
+
+## Documentation
+
+- [Requirements (zh-CN)](Doc/需求文档.md)
+- [Feature list (zh-CN)](Doc/功能清单.md)
+- [Architecture (zh-CN)](Doc/架构设计.md)
+- [Multi-language README guide (zh-CN)](Doc/README多语言规范.md)
 
 ## Quick Start
 
@@ -65,6 +74,22 @@ pnpm test:unit
 dotnet build 魔方ArcoVue.slnx -c Release
 dotnet pack NewLife.Cube.ArcoVue/NewLife.Cube.ArcoVue.csproj -c Release -o out
 ```
+
+### E2E tests
+
+The Playwright suite in `E2ETest/` covers every menu page plus CRUD, config, permission and navigation flows against the demo site.
+
+```bash
+# demo site on http://localhost:7116 (SQLite)
+dotnet run --project CubeDemo/ArcoCubeDemo.csproj
+
+cd E2ETest
+pnpm install
+pnpm exec playwright install chromium
+pnpm test
+```
+
+Set `E2E_BASE_URL` (for example `http://localhost:7117`) to target another host/port, or `E2E_NO_WEBSERVER=1` when the site is already running. Admin credentials come from `ADMIN_USER` / `ADMIN_PASS` (default `admin` / `admin`).
 
 ## Release
 

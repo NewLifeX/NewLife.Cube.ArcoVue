@@ -1,7 +1,7 @@
 # NewLife.Cube.ArcoVue - Vue 3 + Arco Design Vue + Vite 6 skin for NewLife.Cube
 
-![Nuget](https://img.shields.io/nuget/v/newlife.cube.arco?logo=nuget)
-![Nuget (with prereleases)](https://img.shields.io/nuget/vpre/newlife.cube.arco?label=dev%20nuget&logo=nuget)
+![Nuget](https://img.shields.io/nuget/v/newlife.cube.arcovue?logo=nuget)
+![Nuget (with prereleases)](https://img.shields.io/nuget/vpre/newlife.cube.arcovue?label=dev%20nuget&logo=nuget)
 ![GitHub License](https://img.shields.io/github/license/NewLifeX/NewLife.Cube.ArcoVue?logo=github)
 
 <!-- lang:start -->

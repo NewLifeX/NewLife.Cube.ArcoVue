@@ -72,7 +72,7 @@
       :row-selection="{ type: 'checkbox', showCheckedAll: true, selectedRowKeys: selectedKeys }"
       @select="onSelectionChange"
       @select-all="onSelectAll"
-      row-key="id"
+      :row-key="rowKeyName"
       :bordered="{ cell: true }"
       @page-change="onPageChange"
       @page-size-change="onPageSizeChange"
@@ -92,8 +92,8 @@
     <div v-if="statData" style="padding: 8px 16px; background: var(--color-fill-2); border-radius: 4px; margin-top: -1px;">
       <a-space>
         <span style="font-weight: bold">合计</span>
-        <span v-for="f in listFields.filter(f => getFieldValue(statData, f.name) != null)" :key="f.name" style="margin-left: 16px;">
-          {{ f.displayName || f.name }}：{{ getFieldValue(statData, f.name) }}
+        <span v-for="f in listFields.filter(f => readFieldValue(statData, f.name) != null)" :key="f.name" style="margin-left: 16px;">
+          {{ f.displayName || f.name }}：{{ readFieldValue(statData, f.name) }}
         </span>
       </a-space>
     </div>
@@ -112,7 +112,7 @@
     <a-modal v-model:visible="detailVisible" title="详情" :width="640" :footer="false">
       <a-descriptions :column="1" bordered>
         <a-descriptions-item v-for="field in detailFields" :key="field.name" :label="field.displayName || field.name">
-          {{ getFieldValue(detailData, field.name) ?? '-' }}
+          {{ readFieldValue(detailData, field.name) ?? '-' }}
         </a-descriptions-item>
       </a-descriptions>
     </a-modal>
@@ -124,12 +124,13 @@ import { ref, reactive, computed, watch, onMounted, onBeforeUnmount, nextTick, m
 import { useRoute } from 'vue-router';
 import { Message } from '@arco-design/web-vue';
 import { IconSearch, IconPlus, IconDelete, IconDown } from '@arco-design/web-vue/es/icon';
-import { Auth, type DataField, resolveModelKey, getFieldValue } from '@newlifex/cube';
+import { Auth, type DataField } from '@newlifex/cube';
 import { resolveColumnWidth, resolveColumnAlign } from '@newlifex/cube';
 import { normalizeChartList, shouldDisposeCharts, toggleListView, validateRequiredFields } from '@newlifex/cube';
 import * as echarts from 'echarts';
 import cubeApi from '@/api';
 import { useUserStore } from '@/stores/user';
+import { readFieldValue, readRowId, resolveFieldModelKey, resolveRowKeyName } from '@/utils/modelField';
 import FieldInput from '@/components/FieldInput.vue';
 
 const route = useRoute();
@@ -167,8 +168,8 @@ const pagination = reactive({
 // 搜索
 const searchForm = reactive<Record<string, any>>({});
 
-/** 字段在模型里的读写键：映射字段落到关联键，并兼容 camelCase/PascalCase */
-const formKeyOf = (field: DataField, model: Record<string, any>) => resolveModelKey(field, model);
+/** 字段在模型里的读写键：映射字段落到关联键，先精确匹配字段名，找不到再大小写不敏感匹配 */
+const formKeyOf = (field: DataField, model: Record<string, any>) => resolveFieldModelKey(field, model);
 
 // 表单弹窗
 const formVisible = ref(false);
@@ -218,9 +219,9 @@ const columns = computed(() => {
   return cols;
 });
 
-/** 单元格文本：行键 camelCase、字段名 PascalCase，统一按大小写不敏感取值后翻译字典/布尔 */
+/** 单元格文本：先精确匹配字段名，找不到再按大小写不敏感取值后翻译字典/布尔 */
 function cellText(record: Record<string, any>, f: DataField) {
-  const val = getFieldValue(record, f.name);
+  const val = readFieldValue(record, f.name);
   if (f.dataSource && Object.keys(f.dataSource).length > 0) return f.dataSource[String(val ?? '')] ?? String(val ?? '');
   if (typeof val === 'boolean') return val ? '是' : '否';
   return val == null ? '' : String(val);
@@ -230,6 +231,9 @@ function cellText(record: Record<string, any>, f: DataField) {
 const tableScrollX = computed(() =>
   columns.value.reduce((sum, col) => sum + (typeof col.width === 'number' ? col.width : 140), 0)
 );
+
+/** 表格行主键列名：按服务端实际返回的主键字段大小写定位 */
+const rowKeyName = computed(() => resolveRowKeyName(tableData.value));
 
 const formFields = computed(() => (isEdit.value ? editFields.value : addFields.value));
 const importUrl = computed(() => `${typePath.value}/import`);
@@ -255,7 +259,7 @@ async function loadData() {
     });
     tableData.value = res.data || [];
     statData.value = (res.stat as Record<string, unknown>) ?? null;
-    if (res.page) pagination.total = res.page.totalCount || 0;
+    if (res.page) pagination.total = Number(readFieldValue(res.page, 'totalCount')) || 0;
   } finally {
     loading.value = false;
   }
@@ -288,7 +292,9 @@ function onPageChange(page: number) { pagination.current = page; loadData(); }
 function onPageSizeChange(size: number) { pagination.pageSize = size; pagination.current = 1; loadData(); }
 function onSelectionChange(keys: (string | number)[]) { selectedKeys.value = keys; }
 function onSelectAll(checked: boolean) {
-  selectedKeys.value = checked ? tableData.value.map(row => row.id as string | number) : [];
+  selectedKeys.value = checked
+    ? tableData.value.map((row) => readRowId(row)).filter((key): key is string | number => key != null)
+    : [];
 }
 function handleSearch() { pagination.current = 1; loadData(); }
 function handleReset() { Object.keys(searchForm).forEach((k) => delete searchForm[k]); pagination.current = 1; loadData(); }
@@ -314,8 +320,14 @@ async function handleFormSubmit() {
 }
 
 function handleDetail(row: Record<string, any>) { Object.keys(detailData).forEach((k) => delete detailData[k]); Object.assign(detailData, row); detailVisible.value = true; }
-async function handleDelete(row: Record<string, any>) { await cubeApi.page.remove(typePath.value, row.id); Message.success('删除成功'); loadData(); }
-async function handleBatchDelete() { if (!selectedKeys.value.length) return; await cubeApi.page.deleteSelect(typePath.value, selectedKeys.value as number[]); Message.success('批量删除成功'); selectedKeys.value = []; loadData(); }
+async function handleDelete(row: Record<string, any>) {
+  const id = readRowId(row);
+  if (id == null) { Message.error('未找到主键字段，无法删除'); return; }
+  await cubeApi.page.remove(typePath.value, id);
+  Message.success('删除成功');
+  loadData();
+}
+async function handleBatchDelete() { if (!selectedKeys.value.length) return; await cubeApi.page.deleteSelect(typePath.value, selectedKeys.value); Message.success('批量删除成功'); selectedKeys.value = []; loadData(); }
 function handleExport(format: string) { window.open(cubeApi.page.getExportUrl(typePath.value, format), '_blank'); }
 function handleImportSuccess() { Message.success('导入成功'); loadData(); }
 

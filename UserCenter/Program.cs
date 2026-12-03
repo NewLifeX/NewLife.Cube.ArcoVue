@@ -1,4 +1,4 @@
-﻿using NewLife.Cube;
+using NewLife.Cube;
 using NewLife.Cube.ArcoVue;
 using NewLife.Cube.Services;
 using NewLife.Log;
@@ -36,6 +36,6 @@ app.MapControllers();
 // UseArcoVue 必须在 MapControllers 之后，确保 API endpoint 优先匹配，SPA 回退兜底
 app.UseArcoVue(builder.Environment);
 
-app.RegisterService("CubeDemo", null, builder.Environment.EnvironmentName, "/cube/info");
+app.RegisterService("UserCenter", null, builder.Environment.EnvironmentName, "/cube/info");
 
 app.Run();

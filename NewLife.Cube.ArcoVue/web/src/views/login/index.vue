@@ -505,11 +505,15 @@ function oauthLogin(name: string) {
 .oauth-name {
   font-size: 12px;
   margin-top: 4px;
-  max-width: 56px;
+  max-width: 100px;
   text-align: center;
+  line-height: 1.3;
+  /* 最长两行后省略，避免“新生命…”这类名称被裁成半截 */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  word-break: break-all;
 }
 .register-link {
   text-align: center;

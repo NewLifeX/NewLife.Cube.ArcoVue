@@ -222,7 +222,7 @@
                   :parent-value="parentValueOf(field)"
                   @update:value="(v: any) => (formData[formKeyOf(field, formData)] = v)"
                 />
-                <div v-if="field.description" class="field-description">{{ field.description }}</div>
+                <div v-if="isHintField(field)" class="field-description">{{ field.description }}</div>
               </a-form-item>
             </a-col>
           </a-row>
@@ -451,6 +451,14 @@ function isWideField(field: DataField): boolean {
   );
 }
 
+/** 字段提示只在它比标签多出信息时才显示，避免“名称/编号”这类同义提示重复占位 */
+function isHintField(field: DataField): boolean {
+  const hint = (field.description ?? '').trim();
+  if (!hint) return false;
+  const label = (field.displayName || field.name || '').trim();
+  return hint !== label;
+}
+
 function isRequired(field: DataField): boolean {
   return isFieldRequired(field, formData);
 }
@@ -485,7 +493,8 @@ const columns = computed(() => {
     dataIndex: field.name,
     // Arco 通过 column.slotName 匹配表格插槽，单元格内容在模板中以动态插槽渲染
     slotName: field.name,
-    width: resolveColumnWidth(field),
+    // 列宽至少 100，避免“编号”这类两字标题被排序图标挤成“编...”
+    width: withMinColumnWidth(field),
     align: resolveColumnAlign(field),
     ellipsis: true,
     tooltip: true,
@@ -505,6 +514,12 @@ const columns = computed(() => {
   } as any);
   return list;
 });
+
+/** 列宽兜底为 100，未指定宽度的列保持自动 */
+function withMinColumnWidth(field: DataField): number | undefined {
+  const width = resolveColumnWidth(field);
+  return width == null ? undefined : Math.max(width, 100);
+}
 
 const tableScrollX = computed(() =>
   columns.value.reduce((sum, col) => sum + (typeof col.width === 'number' ? col.width : 140), 0),
@@ -1240,7 +1255,12 @@ onBeforeUnmount(() => {
   font-size: 13px;
 }
 
+/* 提示文字独占一行，避免被 Arco 表单项的 flex 行压缩成竖排 */
+:deep(.arco-form-item-content-flex) {
+  flex-wrap: wrap;
+}
 .field-description {
+  flex: 0 0 100%;
   margin-top: 4px;
   font-size: 12px;
   color: var(--color-text-3);

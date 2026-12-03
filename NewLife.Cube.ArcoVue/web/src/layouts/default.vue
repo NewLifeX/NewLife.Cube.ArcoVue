@@ -10,7 +10,7 @@
     >
       <div class="logo">
         <img v-if="!appStore.collapsed && siteLogo" :src="siteLogo" class="logo-image" alt="" />
-        <span v-else>{{ appStore.collapsed ? '魔' : siteName }}</span>
+        <span v-else class="logo-title">{{ appStore.collapsed ? '魔' : siteName }}</span>
       </div>
       <div v-if="menuSearchEnabled && !appStore.collapsed" class="menu-search">
         <a-input v-model="menuKeyword" size="small" placeholder="搜索菜单" allow-clear>
@@ -45,7 +45,7 @@
       </a-menu>
     </a-drawer>
 
-    <a-layout>
+    <a-layout class="layout-body">
       <a-layout-header class="layout-header">
         <div class="header-left">
           <a-button type="text" @click="isNarrow ? (mobileMenu = true) : appStore.toggleCollapsed()">
@@ -399,11 +399,18 @@ onBeforeUnmount(() => window.removeEventListener('resize', syncResponsive));
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #fff;
+  padding: 0 6px;
+  color: var(--color-text-1);
   font-weight: 600;
-  font-size: 16px;
+  font-size: 14px;
   overflow: hidden;
   white-space: nowrap;
+}
+/* 站点名超出侧栏宽度时省略，避免被两侧裁切成半截字 */
+.logo-title {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .logo-image {
   max-height: 32px;
@@ -430,6 +437,11 @@ onBeforeUnmount(() => window.removeEventListener('resize', syncResponsive));
 }
 .layout-content {
   padding: 16px;
+}
+/* Arco 布局默认使用浅色菜单底色，深色主题下会露出白底，这里统一跟随主题 */
+.layout,
+.layout-body {
+  background: var(--color-bg-2);
 }
 .tab-strip {
   display: flex;

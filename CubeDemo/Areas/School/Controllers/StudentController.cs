@@ -40,7 +40,7 @@ public class StudentController : EntityController<Student, StudentModel>
         var tips = p["tips"];
         XTrace.WriteLine("tips: {0}", tips ?? "");
 
-        if (Request.Method == "POST")
+        if (Request.Method == "POST" && Request.HasFormContentType)
         {
             var tips2 = Request.Form["tips"];
             XTrace.WriteLine("tips2: {0}", tips2.ToString());

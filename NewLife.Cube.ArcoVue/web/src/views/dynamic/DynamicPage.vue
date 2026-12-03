@@ -278,6 +278,8 @@ import ColumnSetting from '@/components/ColumnSetting.vue';
 import CellValue from '@/components/CellValue';
 import FieldInput from '@/components/FieldInput.vue';
 import SearchBar from '@/components/SearchBar.vue';
+import { registerAiFillTarget } from '@/utils/aiFormBridge';
+import { resetAiPageContext, setAiPageContext } from '@/utils/aiContext';
 import {
   formatFieldValue,
   isColorField,
@@ -590,6 +592,7 @@ async function loadMeta() {
       const perms = userStore.getMenuPermission(typePath.value);
       const isSystem = !!userStore.userInfo?.isSystemAdmin;
       state.canEdit = isSystem || Object.keys(perms).length === 0 || '4' in perms;
+      setAiPageContext({ page: 'form', mode: 'edit', id: 0, query: {} });
       await loadConfigData();
       return;
     }
@@ -637,6 +640,8 @@ async function loadData() {
     dataError.value = status === 403 ? '没有查看权限' : ex?.message || '数据加载失败';
   } finally {
     loading.value = false;
+    // 查询条件随数据刷新同步给 AI 助手，发送对话时编码为后端 _query
+    setAiPageContext({ query: currentQuery() });
   }
 }
 
@@ -801,6 +806,7 @@ function openAdd() {
   isEdit.value = false;
   clearForm();
   formVisible.value = true;
+  setAiPageContext({ page: 'form', mode: 'add', id: 0, query: currentQuery() });
 }
 
 function openEdit(row: Record<string, unknown>) {
@@ -818,6 +824,33 @@ function openEdit(row: Record<string, unknown>) {
     formData[pkKey] = id;
   }
   formVisible.value = true;
+  setAiPageContext({ page: 'form', mode: 'edit', id: id ?? 0, query: currentQuery() });
+}
+
+/** AI 填表：把 fill_form 生成的字段值写入当前表单；列表页收到时自动打开新增弹窗 */
+function applyAiValues(values: Record<string, unknown>): boolean {
+  if (configMode.value) {
+    for (const [name, value] of Object.entries(values)) {
+      const field = configFields.value.find((item) => item.name.toLowerCase() === name.toLowerCase());
+      if (field) configData[formKeyOf(field, configData)] = value;
+    }
+    return true;
+  }
+
+  // 列表页直接触发填表时，先打开新增弹窗再回填
+  if (!formVisible.value) {
+    if (!showAdd.value) return false;
+    openAdd();
+  }
+
+  for (const [name, value] of Object.entries(values)) {
+    const field = formFields.value.find(
+      (item) => item.name.toLowerCase() === name.toLowerCase() || (item.mapField || '').toLowerCase() === name.toLowerCase(),
+    );
+    if (field) formData[formKeyOf(field, formData)] = toFormValue(field, value);
+    else formData[name] = value;
+  }
+  return true;
 }
 
 async function submitForm(): Promise<boolean> {
@@ -859,6 +892,7 @@ async function openDetail(row: Record<string, unknown>) {
   Object.assign(detailData, row);
   detailVisible.value = true;
   const id = readRowId(row);
+  setAiPageContext({ page: 'detail', mode: 'edit', id: id ?? 0, query: currentQuery() });
   if (id == null) return;
   try {
     const detail = await logic.getDetail<Record<string, unknown>>(typePath.value, id);
@@ -1108,6 +1142,14 @@ function statValue(field: DataField): string {
   return formatFieldValue(field, value);
 }
 
+// ── AI 助手上下文与填表桥接 ──
+let unregisterAiFill: (() => void) | null = null;
+
+// AI 填表目标常驻注册：表单弹窗打开时直接回填；列表页收到时自动打开新增弹窗
+watch([formVisible, detailVisible], ([form, detail]) => {
+  if (!form && !detail && !configMode.value) setAiPageContext({ page: 'list', mode: 'add', id: 0, query: currentQuery() });
+});
+
 // ── 生命周期 ──
 watch(
   typePath,
@@ -1126,16 +1168,20 @@ watch(
     chartList.value = [];
     selectedKeys.value = [];
     viewMode.value = 'table';
+    resetAiPageContext();
     void loadMeta();
   },
 );
 
 onMounted(() => {
+  unregisterAiFill = registerAiFillTarget(applyAiValues);
   void loadMeta();
   window.addEventListener('resize', onChartResize);
 });
 
 onBeforeUnmount(() => {
+  unregisterAiFill?.();
+  resetAiPageContext();
   window.removeEventListener('resize', onChartResize);
   if (chartTimer) clearTimeout(chartTimer);
   for (const instance of chartInstances.value) instance?.dispose();

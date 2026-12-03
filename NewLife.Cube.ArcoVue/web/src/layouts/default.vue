@@ -121,6 +121,9 @@
         <router-view />
       </a-layout-content>
     </a-layout>
+
+    <!-- AI 助手：登录后所有布局页面显示，AISwitch 由组件读取站点配置控制 -->
+    <AiAssistant />
   </a-layout>
 </template>
 
@@ -140,6 +143,7 @@ import {
 } from '@newlifex/cube';
 import MenuTree from '@/components/MenuTree.vue';
 import LanguageSwitch from '@/components/LanguageSwitch.vue';
+import AiAssistant from '@/components/AiAssistant.vue';
 import { useAppStore } from '@/stores/app';
 import { useUserStore } from '@/stores/user';
 import cubeApi from '@/api';

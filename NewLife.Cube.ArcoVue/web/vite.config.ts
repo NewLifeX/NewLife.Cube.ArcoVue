@@ -23,6 +23,7 @@ export default defineConfig({
     proxy: {
       '/Admin': { target: 'http://localhost:7116', changeOrigin: true },
       '/Cube': { target: 'http://localhost:7116', changeOrigin: true },
+      '/Ai': { target: 'http://localhost:7116', changeOrigin: true },
       '/Sso': { target: 'http://localhost:7116', changeOrigin: true },
       '/api': { target: 'http://localhost:7116', changeOrigin: true },
     },

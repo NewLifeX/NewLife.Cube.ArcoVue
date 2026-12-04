@@ -38,3 +38,11 @@ window.addEventListener('cube:unauthorized', () => {
 });
 
 app.mount('#app');
+
+// 路由就绪后再次清理 SSO 回跳片段：首次清理可能被路由导航带回 /home#token=…
+void router.isReady().then(() => {
+  if (!window.location.hash.includes('token=')) return;
+  const clean = new URL(window.location.href);
+  clean.hash = '';
+  window.history.replaceState({}, document.title, clean.toString());
+});

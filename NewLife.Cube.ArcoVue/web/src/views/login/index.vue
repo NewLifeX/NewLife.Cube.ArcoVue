@@ -573,7 +573,7 @@ function oauthLogin(name: string) {
   const redirect = resolveLoginRedirect(route.query.redirect);
   // 前后端分离：source=front-end 让回跳地址带上 #token=… 锚点，由 SPA 解析写 TokenManager
   const target = `${window.location.origin}${redirect}`;
-  window.location.href = `/Sso/Login/${encodeURIComponent(name)}?r=${encodeURIComponent(target)}&source=front-end`;
+  window.location.href = `/Sso/Login/${encodeURIComponent(name)}?source=front-end&redirect_uri=${encodeURIComponent(target)}`;
 }
 
 onBeforeUnmount(() => {

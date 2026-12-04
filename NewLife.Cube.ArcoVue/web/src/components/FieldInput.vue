@@ -7,7 +7,7 @@
       :model-value="areaPath[level] ?? ''"
       :allow-clear="true"
       :disabled="disabled"
-      :placeholder="level === 0 ? '请选择省份' : '请选择下级'"
+      :placeholder="level === 0 ? t('请选择省份') : t('请选择下级')"
       style="width: 100%; margin-bottom: 4px"
       @change="(v: any) => onAreaChange(level, v)"
     >
@@ -52,7 +52,7 @@
     :model-value="toNumber(value)"
     :precision="precisionOf"
     :disabled="disabled"
-    :placeholder="`请输入${label}`"
+    :placeholder="t('请输入{0}', label)"
     style="width: 100%"
     @update:model-value="(v: any) => emit('update:value', v ?? '')"
   />
@@ -63,7 +63,7 @@
     :show-time="widget === 'datetime'"
     :value-format="widget === 'datetime' ? 'YYYY-MM-DD HH:mm:ss' : 'YYYY-MM-DD'"
     :disabled="disabled"
-    :placeholder="`请选择${label}`"
+    :placeholder="t('请选择{0}', label)"
     :allow-clear="true"
     style="width: 100%"
     @change="(v: any) => emit('update:value', v ?? '')"
@@ -74,7 +74,7 @@
     :model-value="value ?? ''"
     value-format="HH:mm:ss"
     :disabled="disabled"
-    :placeholder="`请选择${label}`"
+    :placeholder="t('请选择{0}', label)"
     :allow-clear="true"
     style="width: 100%"
     @change="(v: any) => emit('update:value', v ?? '')"
@@ -95,7 +95,7 @@
     v-else-if="widget === 'textarea' || widget === 'code'"
     :model-value="value ?? ''"
     :disabled="disabled"
-    :placeholder="`请输入${label}`"
+    :placeholder="t('请输入{0}', label)"
     :auto-size="{ minRows: 3 }"
     @update:model-value="(v: string) => emit('update:value', v)"
   />
@@ -104,7 +104,7 @@
     v-else-if="widget === 'password'"
     :model-value="value ?? ''"
     :disabled="disabled"
-    :placeholder="`请输入${label}`"
+    :placeholder="t('请输入{0}', label)"
     allow-clear
     @update:model-value="(v: string) => emit('update:value', v)"
   />
@@ -118,7 +118,7 @@
     <a-input
       :model-value="value ?? ''"
       :disabled="disabled"
-      placeholder="请输入颜色值，如 #1677ff"
+      :placeholder="t('请输入颜色值，如 #1677ff')"
       allow-clear
       @update:model-value="(v: string) => emit('update:value', v)"
     />
@@ -153,7 +153,7 @@
     :model-value="value ?? ''"
     :disabled="disabled"
     :type="inputType as 'text'"
-    :placeholder="`请输入${label}`"
+    :placeholder="t('请输入{0}', label)"
     allow-clear
     @update:model-value="(v: string) => emit('update:value', v)"
   />
@@ -175,6 +175,7 @@ import JsonField from '@/components/JsonField.vue';
 import LovSelect from '@/components/LovSelect.vue';
 import RichTextField from '@/components/RichTextField.vue';
 import UploadField from '@/components/UploadField.vue';
+import { t } from '@/utils/i18n';
 
 const props = defineProps<{
   field: DataField;
@@ -245,13 +246,13 @@ watch(
 );
 
 const spanPartsList = computed(() => [
-  { value: spanBlank.value ? undefined : spanParts.value.hours, max: undefined, precision: 0, placeholder: '时' },
-  { value: spanBlank.value ? undefined : spanParts.value.minutes, max: 59, precision: 0, placeholder: '分' },
+  { value: spanBlank.value ? undefined : spanParts.value.hours, max: undefined, precision: 0, placeholder: t('时') },
+  { value: spanBlank.value ? undefined : spanParts.value.minutes, max: 59, precision: 0, placeholder: t('分') },
   {
     value: spanBlank.value ? undefined : spanParts.value.seconds,
     max: 59,
     precision: spanUnit.value === 'milliseconds' ? 3 : 0,
-    placeholder: '秒',
+    placeholder: t('秒'),
   },
 ]);
 

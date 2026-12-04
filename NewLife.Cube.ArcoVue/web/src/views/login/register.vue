@@ -2,17 +2,17 @@
   <div class="register-wrap">
     <a-card class="register-card" :bordered="false">
       <div class="register-header">
-        <h2>注册账号</h2>
+        <h2>{{ t('注册账号') }}</h2>
         <p v-if="siteConfig?.name" class="register-sub">{{ siteConfig.name }}</p>
       </div>
 
       <a-alert v-if="oauthMode" type="info" class="register-alert">
-        第三方账号首次登录，请补全密码完成本地账号创建
+        {{ t('第三方账号首次登录，请补全密码完成本地账号创建') }}
       </a-alert>
       <a-alert v-if="errorMessage" type="error" class="register-alert" :title="errorMessage" />
       <a-alert v-if="pendingMessage" type="success" class="register-alert" :title="pendingMessage">
         <template #action>
-          <a-link @click="router.push('/login')">去登录</a-link>
+          <a-link @click="router.push('/login')">{{ t('去登录') }}</a-link>
         </template>
       </a-alert>
 
@@ -21,59 +21,59 @@
       </a-radio-group>
 
       <a-form :model="form" layout="vertical" @submit="onSubmit">
-        <a-form-item v-if="needUsername" label="用户名">
-          <a-input v-model="form.username" :readonly="oauthMode" placeholder="请输入用户名" allow-clear />
+        <a-form-item v-if="needUsername" :label="t('用户名')">
+          <a-input v-model="form.username" :readonly="oauthMode" :placeholder="t('请输入用户名')" allow-clear />
         </a-form-item>
 
-        <a-form-item v-if="needMailField" label="邮箱" :required="mailRequired">
-          <a-input v-model="form.email" placeholder="请输入邮箱" allow-clear />
+        <a-form-item v-if="needMailField" :label="t('邮箱')" :required="mailRequired">
+          <a-input v-model="form.email" :placeholder="t('请输入邮箱')" allow-clear />
         </a-form-item>
 
-        <a-form-item v-if="needMobileField" label="手机号" :required="mobileRequired">
-          <a-input v-model="form.mobile" placeholder="请输入手机号" allow-clear />
+        <a-form-item v-if="needMobileField" :label="t('手机号')" :required="mobileRequired">
+          <a-input v-model="form.mobile" :placeholder="t('请输入手机号')" allow-clear />
         </a-form-item>
 
-        <a-form-item v-if="activeTab === 'mobile' || activeTab === 'mail'" label="验证码">
+        <a-form-item v-if="activeTab === 'mobile' || activeTab === 'mail'" :label="t('验证码')">
           <a-input-group>
-            <a-input v-model="form.code" placeholder="请输入验证码" style="flex: 1" allow-clear />
+            <a-input v-model="form.code" :placeholder="t('请输入验证码')" style="flex: 1" allow-clear />
             <a-button :disabled="countdown > 0" :loading="sending" @click="sendRegisterCode">
-              {{ countdown > 0 ? `${countdown}s 后重发` : '获取验证码' }}
+              {{ countdown > 0 ? `${countdown}s 后重发` : t('获取验证码') }}
             </a-button>
           </a-input-group>
         </a-form-item>
 
-        <a-form-item v-if="showCaptcha" label="图形验证码">
+        <a-form-item v-if="showCaptcha" :label="t('图形验证码')">
           <div class="captcha-row">
-            <a-input v-model="captchaCode" placeholder="请输入图形验证码" class="captcha-input" allow-clear />
-            <div class="captcha-image" title="点击刷新" @click="loadCaptcha">
-              <img v-if="captchaImageSrc" :src="captchaImageSrc" alt="验证码" />
+            <a-input v-model="captchaCode" :placeholder="t('请输入图形验证码')" class="captcha-input" allow-clear />
+            <div class="captcha-image" :title="t('点击刷新')" @click="loadCaptcha">
+              <img v-if="captchaImageSrc" :src="captchaImageSrc" :alt="t('验证码')" />
               <span v-else v-html="captchaSvg"></span>
             </div>
           </div>
         </a-form-item>
 
-        <a-form-item label="密码">
-          <a-input-password v-model="form.password" placeholder="请输入密码" allow-clear />
+        <a-form-item :label="t('密码')">
+          <a-input-password v-model="form.password" :placeholder="t('请输入密码')" allow-clear />
         </a-form-item>
 
-        <a-form-item label="确认密码">
-          <a-input-password v-model="form.confirmPassword" placeholder="请再次输入密码" allow-clear />
+        <a-form-item :label="t('确认密码')">
+          <a-input-password v-model="form.confirmPassword" :placeholder="t('请再次输入密码')" allow-clear />
         </a-form-item>
 
-        <a-form-item v-if="enableTenant" label="租户编码">
-          <a-input v-model="form.tenantCode" placeholder="请输入租户编码" allow-clear />
+        <a-form-item v-if="enableTenant" :label="t('租户编码')">
+          <a-input v-model="form.tenantCode" :placeholder="t('请输入租户编码')" allow-clear />
         </a-form-item>
 
         <a-form-item>
           <a-button type="primary" html-type="submit" long :loading="loading">
-            {{ oauthMode ? '完成绑定并登录' : '立即注册' }}
+            {{ oauthMode ? t('完成绑定并登录') : t('立即注册') }}
           </a-button>
         </a-form-item>
       </a-form>
 
       <div class="register-footer-link">
-        <span>已有账号？</span>
-        <a-link @click="router.push('/login')">去登录</a-link>
+        <span>{{ t('已有账号？') }}</span>
+        <a-link @click="router.push('/login')">{{ t('去登录') }}</a-link>
       </div>
     </a-card>
   </div>
@@ -87,6 +87,7 @@ import type { AuthCategory, LoginConfig, SiteConfig } from '@newlifex/cube';
 import cubeApi from '@/api';
 import { validatePassword, validatePasswordConfirm } from '@/utils/password';
 import { saveTenant } from '@/utils/tenant';
+import { t } from '@/utils/i18n';
 
 const router = useRouter();
 const route = useRoute();
@@ -124,9 +125,9 @@ let timer: ReturnType<typeof setInterval> | null = null;
 const tabs = computed(() => {
   const register = config.value?.register;
   const list: Array<{ key: 'password' | 'mobile' | 'mail'; title: string }> = [];
-  if (register?.password !== false) list.push({ key: 'password', title: '账号注册' });
-  if (register?.sms) list.push({ key: 'mobile', title: '手机注册' });
-  if (register?.mail) list.push({ key: 'mail', title: '邮箱注册' });
+  if (register?.password !== false) list.push({ key: 'password', title: t('账号注册') });
+  if (register?.sms) list.push({ key: 'mobile', title: t('手机注册') });
+  if (register?.mail) list.push({ key: 'mail', title: t('邮箱注册') });
   return list;
 });
 
@@ -174,11 +175,11 @@ async function sendRegisterCode() {
   const account = channelAccount.value;
   const channel = activeTab.value === 'mobile' ? 'Sms' : 'Mail';
   if (!account) {
-    Message.warning(channel === 'Sms' ? '请输入手机号' : '请输入邮箱');
+    Message.warning(channel === 'Sms' ? t('请输入手机号') : t('请输入邮箱'));
     return;
   }
   if (showCaptcha.value && !captchaCode.value) {
-    Message.warning('请输入图形验证码');
+    Message.warning(t('请输入图形验证码'));
     return;
   }
   sending.value = true;
@@ -192,14 +193,14 @@ async function sendRegisterCode() {
       captchaCode: captchaCode.value || undefined,
     });
     if (res.code !== 0) {
-      errorMessage.value = res.message || '验证码发送失败';
+      errorMessage.value = res.message || t('验证码发送失败');
       if (showCaptcha.value) await loadCaptcha();
       return;
     }
-    Message.success('验证码已发送');
+    Message.success(t('验证码已发送'));
     startCountdown();
   } catch (ex) {
-    errorMessage.value = ex instanceof Error ? ex.message : '发送失败';
+    errorMessage.value = ex instanceof Error ? ex.message : t('发送失败');
   } finally {
     sending.value = false;
   }
@@ -246,28 +247,28 @@ async function onSubmit() {
   }
   if (!oauthMode.value && activeTab.value === 'password') {
     if (!form.username) {
-      fail('请输入用户名');
+      fail(t('请输入用户名'));
       return;
     }
     if (mailRequired.value && !form.email) {
-      fail('请输入邮箱');
+      fail(t('请输入邮箱'));
       return;
     }
     if (mobileRequired.value && !form.mobile) {
-      fail('请输入手机号');
+      fail(t('请输入手机号'));
       return;
     }
   }
   if (activeTab.value === 'mobile' && (!form.mobile || !form.code)) {
-    fail('请填写手机号和验证码');
+    fail(t('请填写手机号和验证码'));
     return;
   }
   if (activeTab.value === 'mail' && (!form.email || !form.code)) {
-    fail('请填写邮箱和验证码');
+    fail(t('请填写邮箱和验证码'));
     return;
   }
   if (showCaptcha.value && !captchaCode.value) {
-    fail('请输入图形验证码');
+    fail(t('请输入图形验证码'));
     return;
   }
 
@@ -277,24 +278,24 @@ async function onSubmit() {
     const res = await cubeApi.user.register(buildPayload() as any);
     const data = (res.data ?? {}) as Record<string, any>;
     if (res.code !== 0) {
-      errorMessage.value = res.message || '注册失败';
+      errorMessage.value = res.message || t('注册失败');
       if (showCaptcha.value) await loadCaptcha();
       return;
     }
     if (data.pendingActivation) {
-      pendingMessage.value = '注册成功，请先完成邮箱/手机激活后再登录';
+      pendingMessage.value = t('注册成功，请先完成邮箱/手机激活后再登录');
       return;
     }
     if (data.accessToken) {
       cubeApi.tokenManager.setToken(data.accessToken, data.expireIn);
-      Message.success('注册成功，已自动登录');
+      Message.success(t('注册成功，已自动登录'));
       await router.push('/home');
       return;
     }
-    Message.success('注册成功，请登录');
+    Message.success(t('注册成功，请登录'));
     await router.push('/login');
   } catch (ex) {
-    errorMessage.value = ex instanceof Error ? ex.message : '注册失败';
+    errorMessage.value = ex instanceof Error ? ex.message : t('注册失败');
   } finally {
     loading.value = false;
   }
@@ -318,7 +319,7 @@ onMounted(async () => {
     /* ignore */
   }
 
-  const oauthToken = (route.query.oauthToken as string) || '';
+  const oauthToken = (route.query.oauthToken as string) || (route.query.token as string) || '';
   if (!oauthToken) return;
   oauthMode.value = true;
   form.oauthToken = oauthToken;
@@ -328,7 +329,7 @@ onMounted(async () => {
     form.email = res.data?.email || '';
     form.mobile = res.data?.mobile || '';
   } catch {
-    Message.warning('OAuth 预填信息已过期，请重新发起登录');
+    Message.warning(t('OAuth 预填信息已过期，请重新发起登录'));
   }
 });
 </script>

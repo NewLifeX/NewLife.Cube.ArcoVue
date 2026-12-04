@@ -14,14 +14,16 @@
         <icon-apps v-else />
       </template>
       {{ item.displayName || item.name }}
+      <icon-launch v-if="isNewWindow(item)" class="new-window" />
     </a-menu-item>
   </template>
 </template>
 
 <script setup lang="ts">
 import type { MenuItem } from '@newlifex/cube';
-import { IconApps } from '@arco-design/web-vue/es/icon';
-import { resolveIconComponent } from '@/utils/icons';
+import { IconApps, IconLaunch } from '@arco-design/web-vue/es/icon';
+import { resolveMenuIcon } from '@/utils/icons';
+import { normalizeMenuUrl } from '@/utils/menu';
 
 defineOptions({ name: 'MenuTree' });
 
@@ -30,10 +32,23 @@ defineProps<{
 }>();
 
 function itemKey(item: MenuItem): string {
-  return item.url || `menu-${item.id}`;
+  return normalizeMenuUrl(item.url) || `menu-${item.id}`;
 }
 
 function iconOf(item: MenuItem): any {
-  return resolveIconComponent((item as { icon?: string }).icon);
+  return resolveMenuIcon(item.url, (item as { icon?: string }).icon);
+}
+
+/** `newWindow` 菜单在新窗口打开，加一个外链标记 */
+function isNewWindow(item: MenuItem): boolean {
+  return (item as { newWindow?: boolean }).newWindow === true;
 }
 </script>
+
+<style scoped>
+.new-window {
+  margin-left: 4px;
+  font-size: 12px;
+  color: var(--color-text-3);
+}
+</style>

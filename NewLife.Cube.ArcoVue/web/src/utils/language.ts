@@ -6,6 +6,9 @@
  */
 const STORAGE_KEY = 'cube.arco.lang';
 
+/** 从右到左书写的语言 */
+const RTL_LANGUAGES = ['ar', 'he', 'fa', 'ur', 'yi'];
+
 function storage(): Storage | null {
   try {
     return typeof window !== 'undefined' ? window.localStorage : null;
@@ -41,4 +44,26 @@ export function saveLanguage(language: string): void {
 export function languageHeaders(): Record<string, string> {
   const language = loadLanguage();
   return language ? { 'Accept-Language': language } : {};
+}
+
+/** 语言是否从右到左 */
+export function isRtlLanguage(language: string): boolean {
+  const tag = (language ?? '').trim().toLowerCase();
+  if (!tag) return false;
+  return RTL_LANGUAGES.some((code) => tag === code || tag.startsWith(`${code}-`));
+}
+
+/**
+ * 应用语言到 `html`：更新 `lang` 与 `dir`（RTL 语言自动切换书写方向）。
+ *
+ * 未指定语言时回退浏览器默认语言。
+ *
+ * @param language 语言代码，如 zh-CN / en-US / ar-SA
+ */
+export function applyLanguage(language?: string): void {
+  const html = typeof document !== 'undefined' ? document.documentElement : null;
+  if (!html) return;
+  const tag = (language || html.getAttribute('lang') || 'zh-CN').trim();
+  html.setAttribute('lang', tag);
+  html.setAttribute('dir', isRtlLanguage(tag) ? 'rtl' : 'ltr');
 }

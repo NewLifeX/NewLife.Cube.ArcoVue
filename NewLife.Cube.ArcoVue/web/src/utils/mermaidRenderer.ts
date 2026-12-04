@@ -1,3 +1,5 @@
+import { t } from '@/utils/i18n';
+
 /**
  * Mermaid 图表渲染（CDN 懒加载）。
  *
@@ -237,7 +239,7 @@ export function getMermaid(url: string): Promise<MermaidApi> {
         const loaded = (window as unknown as { mermaid?: MermaidApi }).mermaid;
         if (!loaded) throw new Error('mermaid did not expose a global variable');
         if (!mermaidInit) {
-          loaded.initialize({ startOnLoad: false, theme: 'default', securityLevel: 'loose' });
+          loaded.initialize({ startOnLoad: false, theme: 'default', securityLevel: 'strict' });
           mermaidInit = true;
         }
         resolve(loaded);
@@ -298,7 +300,7 @@ function renderMermaidBlock(codeEl: HTMLElement, mermaid: MermaidApi): void {
   const raw = (codeEl.textContent || '').replace(/\n+$/, '');
   const holder = document.createElement('div');
   holder.className = 'ai-mermaid';
-  holder.textContent = '正在渲染图表...';
+  holder.textContent = t('正在渲染图表...');
   pre.parentNode?.replaceChild(holder, pre);
 
   resolveRenderableMermaidCode(mermaid, sanitizeMermaidCode(raw)).then((renderable) => {
@@ -329,7 +331,7 @@ function renderMermaidBlock(codeEl: HTMLElement, mermaid: MermaidApi): void {
         }
         const details = document.createElement('details');
         const summary = document.createElement('summary');
-        summary.textContent = '查看 Mermaid 源码';
+        summary.textContent = t('查看 Mermaid 源码');
         details.appendChild(summary);
         const source = document.createElement('pre');
         source.textContent = raw;

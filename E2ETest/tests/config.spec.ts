@@ -11,8 +11,12 @@ test.afterAll(async () => {
   await ctx.dispose();
 });
 
+/**
+ * ConfigController 单对象配置页（魔方/核心/星尘/系统/XCode）。
+ * 说明：/Admin/SmsConfig 与 /Admin/MailConfig 是列表实体（短信/邮件渠道），不是 ConfigController，
+ * 已在列表页用例覆盖；配置页回归使用真实存在的 ConfigController 页面。
+ */
 const configPages = [
-  { path: '/School/TestConfig', name: '测试配置' },
   { path: '/Admin/Cube', name: '魔方设置' },
   { path: '/Admin/Core', name: '核心设置' },
   { path: '/Admin/Star', name: '星尘设置' },
@@ -32,30 +36,32 @@ test.describe('配置页加载与保存', () => {
     });
   }
 
-  test('测试配置：修改、保存、重置与还原', async ({ page }) => {
-    const before = await (await ctx.get('/api/School/TestConfig')).json();
-    const original = before.data.rpcPort as number;
-    const next = original === 1882 ? 1889 : 1882;
+  test('魔方设置：修改、保存、重置与还原', async ({ page }) => {
+    // 使用无害的显示项“文字头像字符数”，测试结束在 finally 中恢复原值
+    const before = await (await ctx.get('/api/Admin/Cube')).json();
+    const original = before.data.avatarChars as number;
+    const next = original === 3 ? 4 : 3;
 
     try {
-      await page.goto('/School/TestConfig');
-      const input = page.getByPlaceholder('请输入RPC服务端口').first();
+      await page.goto('/Admin/Cube');
+      const input = page.getByPlaceholder('请输入文字头像字符数').first();
+      await expect(input).toBeVisible();
       await input.fill(String(next));
       await page.getByRole('button', { name: '保存' }).click();
       await expectMessage(page, '保存成功');
 
-      const after = await (await ctx.get('/api/School/TestConfig')).json();
-      expect(after.data.rpcPort).toBe(next);
+      const after = await (await ctx.get('/api/Admin/Cube')).json();
+      expect(after.data.avatarChars).toBe(next);
 
       // 重置只丢弃未保存修改
       await input.fill(String(original));
       await page.getByRole('button', { name: '重置' }).click();
       await expect(input).toHaveValue(String(next));
     } finally {
-      const current = await (await ctx.get('/api/School/TestConfig')).json();
-      if (current.data.rpcPort !== original) {
-        current.data.rpcPort = original;
-        await ctx.put('/api/School/TestConfig', { data: current.data });
+      const current = await (await ctx.get('/api/Admin/Cube')).json();
+      if (current.data.avatarChars !== original) {
+        current.data.avatarChars = original;
+        await ctx.put('/api/Admin/Cube', { data: current.data });
       }
     }
   });

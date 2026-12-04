@@ -4,7 +4,7 @@
       <a-input
         :model-value="value ?? ''"
         :disabled="disabled"
-        placeholder="选择或输入图标名"
+        :placeholder="t('选择或输入图标名')"
         allow-clear
         @update:model-value="(v: string) => emit('update:value', v)"
       >
@@ -37,6 +37,7 @@
 import { computed } from 'vue';
 import { IconApps } from '@arco-design/web-vue/es/icon';
 import { iconOptions, resolveIconComponent } from '@/utils/icons';
+import { t } from '@/utils/i18n';
 
 const props = defineProps<{
   value?: string;

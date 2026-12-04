@@ -1,7 +1,8 @@
 <template>
-  <a-layout class="layout" style="min-height: 100vh">
+  <a-layout class="layout" :class="['layout-' + appStore.layoutMode]" style="min-height: 100vh">
+    <!-- 侧边菜单（side / mix） -->
     <a-layout-sider
-      v-if="!isNarrow"
+      v-if="showSider"
       :collapsed="appStore.collapsed"
       collapsible
       :trigger="null"
@@ -10,12 +11,10 @@
     >
       <div class="logo">
         <img v-if="!appStore.collapsed && siteLogo" :src="siteLogo" class="logo-image" alt="" />
-        <span v-else class="logo-title">{{ appStore.collapsed ? '魔' : siteName }}</span>
+        <span v-else class="logo-title">{{ appStore.collapsed ? t('魔') : siteName }}</span>
       </div>
       <div v-if="menuSearchEnabled && !appStore.collapsed" class="menu-search">
-        <a-input v-model="menuKeyword" size="small" placeholder="搜索菜单" allow-clear>
-          <template #prefix><icon-search /></template>
-        </a-input>
+        <MenuSearch :menus="visibleMenus" />
       </div>
       <a-menu
         v-model:open-keys="openKeys"
@@ -23,17 +22,15 @@
         :auto-open-selected="true"
         @menu-item-click="onMenuClick"
       >
-        <MenuTree :menus="filteredMenus" />
+        <MenuTree :menus="siderMenus" />
       </a-menu>
     </a-layout-sider>
 
     <!-- 窄屏抽屉菜单 -->
-    <a-drawer v-model:visible="mobileMenu" placement="left" :width="228" :footer="false">
+    <a-drawer v-model:visible="mobileMenu" placement="left" :width="260" :footer="false">
       <template #title>{{ siteName }}</template>
       <div v-if="menuSearchEnabled" class="menu-search">
-        <a-input v-model="menuKeyword" size="small" placeholder="搜索菜单" allow-clear>
-          <template #prefix><icon-search /></template>
-        </a-input>
+        <MenuSearch :menus="visibleMenus" :width="228" />
       </div>
       <a-menu
         v-model:open-keys="openKeys"
@@ -41,86 +38,121 @@
         :auto-open-selected="true"
         @menu-item-click="onMenuClick"
       >
-        <MenuTree :menus="filteredMenus" />
+        <MenuTree :menus="visibleMenus" />
       </a-menu>
     </a-drawer>
 
     <a-layout class="layout-body">
       <a-layout-header class="layout-header">
         <div class="header-left">
-          <a-button type="text" @click="isNarrow ? (mobileMenu = true) : appStore.toggleCollapsed()">
+          <a-button type="text" :title="appStore.collapsed ? t('layout.expand') : t('layout.collapse')" :aria-label="appStore.collapsed ? t('layout.expand') : t('layout.collapse')" @click="toggleNav">
             <template #icon>
-              <icon-menu-fold v-if="!isNarrow && !appStore.collapsed" />
-              <icon-menu-unfold v-else />
+              <icon-menu-unfold v-if="isNarrow || appStore.collapsed" />
+              <icon-menu-fold v-else />
             </template>
           </a-button>
-          <a-breadcrumb>
+          <router-link to="/home" class="brand-name">{{ siteName }}</router-link>
+          <a-breadcrumb v-if="!isNarrow">
             <a-breadcrumb-item>
-              <router-link to="/home">首页</router-link>
+              <router-link to="/home">{{ t('layout.home') }}</router-link>
             </a-breadcrumb-item>
             <a-breadcrumb-item v-for="item in breadcrumb" :key="item">{{ item }}</a-breadcrumb-item>
           </a-breadcrumb>
         </div>
 
         <div class="header-right">
-          <a-tooltip content="刷新当前页">
-            <a-button type="text" @click="refreshPage">
+          <div v-if="menuSearchEnabled && appStore.layoutMode === 'top' && !isNarrow" class="header-search">
+            <MenuSearch :menus="visibleMenus" :width="360" />
+          </div>
+          <a-tooltip :content="t('layout.refresh')">
+            <a-button type="text" :aria-label="t('layout.refresh')" @click="refreshPage">
               <template #icon><icon-refresh /></template>
             </a-button>
           </a-tooltip>
+          <NotifyBell v-if="userStore.userInfo" />
           <LanguageSwitch />
-          <a-switch :model-value="appStore.darkMode" @change="appStore.toggleDarkMode">
-            <template #checked>🌙</template>
-            <template #unchecked>☀️</template>
-          </a-switch>
+          <ThemeSwitch />
           <a-dropdown trigger="click" @select="onUserMenuSelect">
-            <a-button type="text">
-              <a-avatar :size="28" :image-url="userStore.avatar || undefined">
-                {{ (userStore.displayName || 'U').charAt(0) }}
-              </a-avatar>
+            <a-button type="text" class="user-entry">
+              <a-badge :dot="true" :color="userStore.userInfo?.online ? 'green' : 'gray'" :offset="[2, 2]">
+                <a-avatar :size="28" :image-url="userStore.avatar || undefined">
+                  {{ (userStore.displayName || 'U').charAt(0) }}
+                </a-avatar>
+              </a-badge>
               <span class="header-user">{{ userStore.displayName }}</span>
+              <a-tag v-if="roleName" size="small" class="header-role">{{ roleName }}</a-tag>
             </a-button>
             <template #content>
-              <a-doption value="profile">个人资料</a-doption>
-              <a-doption value="security">安全设置</a-doption>
-              <template v-if="tenantOptions.length">
-                <a-divider style="margin: 4px 0" />
-                <a-dgroup title="切换租户">
-                  <a-doption v-for="tenant in tenantOptions" :key="tenant.id" :value="`tenant:${tenant.id}`">
-                    {{ tenant.name || tenant.code }}（{{ tenant.id === 0 ? '管理后台' : '租户' }}）
-                  </a-doption>
-                </a-dgroup>
-              </template>
-              <a-divider style="margin: 4px 0" />
-              <a-doption value="logout">退出登录</a-doption>
+              <a-dgroup :title="userStore.displayName || ''">
+                <a-doption value="home">{{ t('layout.workbench') }}</a-doption>
+                <a-doption value="profile">{{ t('layout.profile') }}</a-doption>
+                <a-doption value="security">{{ t('layout.security') }}</a-doption>
+                <a-doption v-if="tenantOptions.length" value="tenant">{{ t('layout.tenant') }}</a-doption>
+                <a-doption value="logout">{{ t('layout.logout') }}</a-doption>
+              </a-dgroup>
             </template>
           </a-dropdown>
         </div>
       </a-layout-header>
 
+      <!-- 顶部菜单条（top / mix） -->
+      <div v-if="showTopMenu" class="top-menu-bar">
+        <a-menu mode="horizontal" :selected-keys="topSelectedKeys" @menu-item-click="onTopMenuClick">
+          <a-sub-menu v-for="root in visibleMenus" :key="'root-' + root.id" :title="root.displayName || root.name">
+            <template #icon>
+              <component :is="iconOf(root)" v-if="iconOf(root)" />
+            </template>
+            <a-menu-item v-for="child in childMenus(root)" :key="menuKey(child)">
+              {{ child.displayName || child.name }}
+            </a-menu-item>
+          </a-sub-menu>
+        </a-menu>
+      </div>
+
       <a-layout-content class="layout-content">
         <div v-if="tabs.length > 1" class="tab-strip">
           <a-tag
-            v-for="t in tabs"
-            :key="t.id"
-            :color="t.id === activeTabId ? 'arcoblue' : undefined"
-            :closable="t.closable"
-            @click="activateTab(t)"
-            @close="closeTabAndNavigate(t.id)"
+            v-for="tab in tabs"
+            :key="tab.id"
+            :color="tab.id === activeTabId ? 'arcoblue' : undefined"
+            :closable="tab.closable"
+            class="tab-item"
+            @click="activateTab(tab)"
+            @close="closeTabAndNavigate(tab.id)"
           >
-            {{ t.title }}
+            {{ tab.title }}
           </a-tag>
           <a-dropdown trigger="click">
-            <a-button type="text" size="mini">更多 <icon-down /></a-button>
+            <a-button type="text" size="mini">{{ t('common.more') }} <icon-down /></a-button>
             <template #content>
-              <a-doption value="others" @click="closeOthers">关闭其它</a-doption>
-              <a-doption value="all" @click="closeAll">关闭全部</a-doption>
+              <a-doption value="others" @click="closeOthers">{{ t('layout.tabs.closeOthers') }}</a-doption>
+              <a-doption value="all" @click="closeAll">{{ t('layout.tabs.closeAll') }}</a-doption>
             </template>
           </a-dropdown>
         </div>
         <router-view />
       </a-layout-content>
     </a-layout>
+
+    <!-- 租户切换（B-04） -->
+    <a-modal v-model:visible="tenantPickerVisible" :title="t('切换租户')" :footer="false" :width="420">
+      <a-list v-if="tenantOptions.length" :bordered="false">
+        <a-list-item v-for="tenant in tenantOptions" :key="tenant.id">
+          <div class="tenant-row">
+            <span>{{ tenant.name || tenant.code || `#${tenant.id}` }}</span>
+            <a-button
+              size="small"
+              :type="tenant.id === (userStore.userInfo?.tenantId ?? 0) ? 'primary' : 'secondary'"
+              :disabled="tenant.id === (userStore.userInfo?.tenantId ?? 0)"
+              @click="switchTenant(tenant.id)"
+            >
+              {{ tenant.id === (userStore.userInfo?.tenantId ?? 0) ? t('当前') : t('切换') }}
+            </a-button>
+          </div>
+        </a-list-item>
+      </a-list>
+      <a-empty v-else :description="t('没有可切换的租户')" />
+    </a-modal>
 
     <!-- AI 助手：登录后所有布局页面显示，AISwitch 由组件读取站点配置控制 -->
     <AiAssistant />
@@ -131,7 +163,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { Message } from '@arco-design/web-vue';
-import { IconDown, IconMenuFold, IconMenuUnfold, IconRefresh, IconSearch } from '@arco-design/web-vue/es/icon';
+import { IconDown, IconMenuFold, IconMenuUnfold, IconRefresh } from '@arco-design/web-vue/es/icon';
 import {
   closeAllTabs,
   closeOtherTabs,
@@ -139,15 +171,21 @@ import {
   createTab,
   openTab,
   shouldAutoCollapseSidebar,
+  type MenuItem,
   type TabItem,
 } from '@newlifex/cube';
 import MenuTree from '@/components/MenuTree.vue';
+import MenuSearch from '@/components/MenuSearch.vue';
+import NotifyBell from '@/components/NotifyBell.vue';
 import LanguageSwitch from '@/components/LanguageSwitch.vue';
+import ThemeSwitch from '@/components/ThemeSwitch.vue';
 import AiAssistant from '@/components/AiAssistant.vue';
 import { useAppStore } from '@/stores/app';
 import { useUserStore } from '@/stores/user';
 import cubeApi from '@/api';
-import { filterMenus, findMenuChain } from '@/utils/menu';
+import { resolveIconComponent } from '@/utils/icons';
+import { t } from '@/utils/i18n';
+import { breadcrumbOf, filterVisibleMenus, findMenuChain, menuTarget, normalizeMenuUrl } from '@/utils/menu';
 import { saveTenant } from '@/utils/tenant';
 
 const route = useRoute();
@@ -155,36 +193,115 @@ const router = useRouter();
 const appStore = useAppStore();
 const userStore = useUserStore();
 
-const siteName = computed(() => appStore.siteConfig?.name || '魔方管理平台');
+const siteName = computed(() => appStore.siteConfig?.name || t('魔方管理平台'));
 const siteLogo = computed(() => appStore.siteConfig?.logo || '');
 const menuSearchEnabled = computed(() => appStore.siteConfig?.features?.menuSearch !== false);
-const menuKeyword = ref('');
-const filteredMenus = computed(() => filterMenus(userStore.menus, menuKeyword.value));
+const roleName = computed(() => userStore.userInfo?.roleName || '');
+const visibleMenus = computed(() => filterVisibleMenus(userStore.menus ?? []));
 
-/** 搜索命中的分组节点，用于搜索时自动展开，避免结果被折叠隐藏 */
-const keywordGroups = computed(() => {
-  const keys: string[] = [];
-  const walk = (items: typeof filteredMenus.value) => {
-    for (const item of items) {
-      const children = (item.children ?? []) as typeof filteredMenus.value;
-      if (children.length) {
-        keys.push('sub-' + item.id);
-        walk(children);
-      }
-    }
-  };
-  walk(filteredMenus.value);
-  return keys;
+// ── 布局模式 ──
+const isNarrow = ref(false);
+const showSider = computed(() => !isNarrow.value && appStore.layoutMode !== 'top');
+const showTopMenu = computed(() => !isNarrow.value && appStore.layoutMode !== 'side' && visibleMenus.value.length > 0);
+
+/** mix 布局：默认选中当前路由所在根菜单 */
+const activeRootId = computed(() => {
+  const chain = findMenuChain(visibleMenus.value, route.path);
+  return chain.length ? chain[0].id : visibleMenus.value[0]?.id;
 });
 
-// ── 多标签页 ──
+/** 侧栏菜单：side 全部；mix 仅当前根分组的子菜单 */
+const siderMenus = computed(() => {
+  if (appStore.layoutMode !== 'mix') return visibleMenus.value;
+  const root = visibleMenus.value.find((item) => item.id === activeRootId.value);
+  if (!root) return visibleMenus.value;
+  // 根节点自身可跳转且无子菜单时，展示全部根菜单作为兜底
+  if (!root.children?.length) return visibleMenus.value;
+  return (root.children ?? []) as MenuItem[];
+});
+
+function childMenus(root: MenuItem): MenuItem[] {
+  const children = (root.children ?? []) as MenuItem[];
+  return children.length ? children : [root];
+}
+
+function menuKey(item: MenuItem): string {
+  if (item.children?.length) return 'root-' + item.id;
+  return normalizeMenuUrl(item.url) || 'menu-' + item.id;
+}
+
+function iconOf(item: MenuItem) {
+  return resolveIconComponent((item as { icon?: string }).icon);
+}
+
+// ── 菜单点击（站内路由 / 新窗口 / 外链） ──
+function navigateMenu(item: MenuItem) {
+  const url = normalizeMenuUrl(item.url);
+  if (!url) return;
+  if (menuTarget(item) === '_blank') {
+    window.open(url, '_blank', 'noopener,noreferrer');
+    return;
+  }
+  if (/^(https?:)?\/\//i.test(url) || /^(mailto|tel):/i.test(url)) {
+    window.location.href = url;
+    return;
+  }
+  void router.push(url);
+}
+
+function findMenuByKey(key: string): MenuItem | undefined {
+  const walk = (items: MenuItem[]): MenuItem | undefined => {
+    for (const item of items) {
+      if (menuKey(item) === key || normalizeMenuUrl(item.url) === key) return item;
+      const found = item.children?.length ? walk(item.children as MenuItem[]) : undefined;
+      if (found) return found;
+    }
+    return undefined;
+  };
+  return walk(visibleMenus.value);
+}
+
+function onMenuClick(key: string) {
+  if (!key || key.startsWith('sub-')) return;
+  const item = findMenuByKey(key);
+  if (item) navigateMenu(item);
+  else if (!key.startsWith('menu-')) void router.push(key);
+}
+
+/** 顶部菜单：目录项本身可跳转时也支持直接打开 */
+function onTopMenuClick(key: string) {
+  const item = findMenuByKey(key);
+  if (!item) return;
+  if (key.startsWith('root-')) {
+    if (normalizeMenuUrl(item.url)) navigateMenu(item);
+    return;
+  }
+  navigateMenu(item);
+}
+
+const topSelectedKeys = computed(() => {
+  const chain = findMenuChain(visibleMenus.value, route.path);
+  if (!chain.length) return [];
+  const leaf = chain[chain.length - 1];
+  return [normalizeMenuUrl(leaf.url) || menuKey(leaf)];
+});
+
+// ── 多标签页（sessionStorage：同一标签页内恢复，不跨会话） ──
 const tabs = ref<TabItem[]>([]);
 const activeTabId = ref('');
 const TABS_KEY = 'cube.arco.tabs';
 
+function tabStorage(): Storage | null {
+  try {
+    return typeof window !== 'undefined' ? window.sessionStorage : null;
+  } catch {
+    return null;
+  }
+}
+
 function loadTabs() {
   try {
-    const raw = localStorage.getItem(TABS_KEY);
+    const raw = tabStorage()?.getItem(TABS_KEY);
     if (!raw) return;
     const parsed = JSON.parse(raw) as TabItem[];
     if (Array.isArray(parsed)) tabs.value = parsed.filter((item) => item?.id && item?.fullPath);
@@ -195,7 +312,7 @@ function loadTabs() {
 
 function saveTabs() {
   try {
-    localStorage.setItem(TABS_KEY, JSON.stringify(tabs.value));
+    tabStorage()?.setItem(TABS_KEY, JSON.stringify(tabs.value));
   } catch {
     /* ignore */
   }
@@ -203,13 +320,15 @@ function saveTabs() {
 
 function ensureHomeTab() {
   if (tabs.value.length) return;
-  tabs.value = [createTab('/home', '/home', '首页')];
+  tabs.value = [createTab('/home', '/home', t('layout.home'))];
   activeTabId.value = tabs.value[0].id;
 }
 
 function syncTab() {
   const chain = findMenuChain(userStore.menus, route.path);
-  const title = chain.length ? chain[chain.length - 1].displayName || chain[chain.length - 1].name : (route.meta.title as string) || route.path;
+  const title = chain.length
+    ? chain[chain.length - 1].displayName || chain[chain.length - 1].name
+    : (route.meta.title as string) || route.path;
   const tab = createTab(route.path, route.fullPath, title);
   tabs.value = openTab(tabs.value, tab);
   activeTabId.value = tab.id;
@@ -227,7 +346,7 @@ function closeTabAndNavigate(id: string) {
   saveTabs();
   if (result.nextActiveId) {
     activeTabId.value = result.nextActiveId;
-    const next = tabs.value.find((t) => t.id === result.nextActiveId);
+    const next = tabs.value.find((item) => item.id === result.nextActiveId);
     if (next) void router.push(next.fullPath);
   }
 }
@@ -247,20 +366,32 @@ function closeAll() {
   saveTabs();
 }
 
-// ── 菜单与面包屑 ──
-const selectedKeys = computed(() => [route.path]);
+// ── 菜单高亮 / 面包屑 / 展开 ──
+const selectedKeys = computed(() => {
+  const chain = findMenuChain(visibleMenus.value, route.path);
+  if (chain.length) {
+    const leaf = chain[chain.length - 1];
+    return [normalizeMenuUrl(leaf.url) || route.path];
+  }
+  return [route.path];
+});
 
 const openKeys = ref<string[]>([]);
 
 const breadcrumb = computed(() => {
   const special: Record<string, string> = {
-    '/home': '首页',
-    '/account/profile': '个人资料',
-    '/account/security': '安全设置',
+    '/home': t('layout.workbench'),
+    '/notify': t('layout.notify'),
+    '/account/profile': t('layout.profile'),
+    '/account/security': t('layout.security'),
+    '/admin/permission': t('admin.permission.title'),
+    '/admin/files': t('admin.files.title'),
+    '/admin/settings': t('admin.settings.title'),
+    '/admin/tools': t('admin.tools.title'),
   };
   if (special[route.path]) return [];
   const chain = findMenuChain(userStore.menus, route.path);
-  const names = chain.slice(1).map((item) => item.displayName || item.name);
+  const names = breadcrumbOf(chain);
   if (names.length) return names;
   return (route.meta.title as string) && route.path !== '/home' ? [route.meta.title as string] : [];
 });
@@ -275,64 +406,56 @@ function syncOpenKeys() {
   }
 }
 
-// 搜索时展开命中的分组，清空后回到当前路由所在链路
-watch(menuKeyword, (value) => {
-  if (!value.trim()) {
+watch(
+  () => route.fullPath,
+  () => {
+    syncTab();
     syncOpenKeys();
-    return;
-  }
-  const next = new Set([...openKeys.value, ...keywordGroups.value]);
-  openKeys.value = Array.from(next);
-});
+    mobileMenu.value = false;
+  },
+);
 
-watch(() => route.fullPath, () => {
-  syncTab();
-  syncOpenKeys();
-  mobileMenu.value = false;
-}, { immediate: false });
-
-function onMenuClick(key: string) {
-  if (key && !key.startsWith('sub-') && !key.startsWith('menu-')) {
-    void router.push(key);
-  }
-}
-
-// ── 用户菜单 / 租户 ──
+// ── 用户菜单 / 租户切换（B-03、B-04） ──
+const tenantPickerVisible = ref(false);
 const tenantOptions = computed(() => {
   const info = userStore.userInfo;
   if (!info?.enableTenant) return [];
   const list = [...(info.tenants ?? [])];
-  if (info.isSystemAdmin) list.unshift({ id: 0, name: '管理后台' });
+  if (info.isSystemAdmin && !list.some((item) => item.id === 0)) list.unshift({ id: 0, name: t('layout.tenant.admin') });
   return list;
 });
 
 async function onUserMenuSelect(value: unknown) {
   const key = String(value ?? '');
-  if (key === 'profile') void router.push('/account/profile');
+  if (key === 'home') void router.push('/home');
+  else if (key === 'profile') void router.push('/account/profile');
   else if (key === 'security') void router.push('/account/security');
+  else if (key === 'tenant') tenantPickerVisible.value = true;
   else if (key === 'logout') await handleLogout();
-  else if (key.startsWith('tenant:')) {
-    const tenantId = Number(key.slice('tenant:'.length));
-    try {
-      const res = await cubeApi.user.switchTenant(tenantId);
-      if (res.code !== 0) {
-        Message.error(res.message || '切换租户失败');
-        return;
-      }
-      const tenant = tenantOptions.value.find((item) => item.id === tenantId);
-      saveTenant(tenant?.code ?? '');
-      Message.success('租户已切换');
-      window.location.reload();
-    } catch (ex) {
-      Message.error(ex instanceof Error ? ex.message : '切换租户失败');
+}
+
+async function switchTenant(tenantId: number) {
+  try {
+    const res = await cubeApi.user.switchTenant(tenantId);
+    if (res.code !== 0) {
+      Message.error(res.message || t('切换租户失败'));
+      return;
     }
+    const tenant = tenantOptions.value.find((item) => item.id === tenantId);
+    saveTenant(tenant?.code ?? '');
+    tenantPickerVisible.value = false;
+    Message.success(t('租户已切换'));
+    // 菜单、字段与工作台均按租户过滤，整页刷新保证一致
+    window.location.reload();
+  } catch (ex) {
+    Message.error(ex instanceof Error ? ex.message : t('切换租户失败'));
   }
 }
 
 async function handleLogout() {
   await userStore.logout();
   try {
-    localStorage.removeItem(TABS_KEY);
+    tabStorage()?.removeItem(TABS_KEY);
   } catch {
     /* ignore */
   }
@@ -343,8 +466,7 @@ function refreshPage() {
   window.location.reload();
 }
 
-// ── 响应式 ──
-const isNarrow = ref(false);
+// ── 响应式（B-09 / B-10） ──
 const mobileMenu = ref(false);
 let autoCollapsed = false;
 
@@ -353,16 +475,21 @@ function syncResponsive() {
   isNarrow.value = narrow;
   if (narrow) {
     if (!appStore.collapsed) {
-      appStore.collapsed = true;
+      appStore.setCollapsed(true);
       autoCollapsed = true;
     }
   } else {
     mobileMenu.value = false;
     if (autoCollapsed) {
-      appStore.collapsed = false;
+      appStore.setCollapsed(false);
       autoCollapsed = false;
     }
   }
+}
+
+function toggleNav() {
+  if (isNarrow.value) mobileMenu.value = true;
+  else appStore.toggleCollapsed();
 }
 
 // ── 初始化 ──
@@ -425,15 +552,47 @@ onBeforeUnmount(() => window.removeEventListener('resize', syncResponsive));
   display: flex;
   align-items: center;
   justify-content: space-between;
+  height: 60px;
 }
 .header-left,
 .header-right {
   display: flex;
   align-items: center;
   gap: 12px;
+  min-width: 0;
+}
+.header-left {
+  flex: 1;
+}
+.brand-name {
+  font-weight: 600;
+  color: var(--color-text-1);
+  text-decoration: none;
+  white-space: nowrap;
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.layout-top .brand-name {
+  max-width: 220px;
+}
+.header-search {
+  width: 260px;
 }
 .header-user {
-  margin-left: 8px;
+  margin: 0 6px 0 8px;
+}
+.header-role {
+  margin-right: 4px;
+}
+.top-menu-bar {
+  background: var(--color-bg-2);
+  border-bottom: 1px solid var(--color-border-2);
+  padding: 0 16px;
+}
+.top-menu-bar :deep(.arco-menu) {
+  height: 42px;
+  line-height: 42px;
 }
 .layout-content {
   padding: 16px;
@@ -450,12 +609,54 @@ onBeforeUnmount(() => window.removeEventListener('resize', syncResponsive));
   gap: 8px;
   margin-bottom: 12px;
 }
+.tab-item {
+  cursor: pointer;
+}
+.tenant-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+}
 @media (max-width: 767px) {
   .layout-content {
     padding: 8px;
   }
-  .header-user {
+  .header-user,
+  .header-role,
+  .brand-name {
     display: none;
+  }
+}
+
+/* 手机深度适配（B-10）：顶栏紧凑、标签条横滚、触屏目标 ≥ 36px */
+@media (max-width: 480px) {
+  .layout-header {
+    padding: 0 6px;
+    gap: 4px;
+  }
+  .header-right,
+  .header-left {
+    gap: 4px;
+  }
+  .header-right :deep(.arco-btn) {
+    min-width: 36px;
+    height: 36px;
+  }
+  .tab-strip {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-bottom: 4px;
+  }
+}
+
+/* 折叠屏 / 平板：内容区略收窄，避免栅格挤压 */
+@media (min-width: 768px) and (max-width: 1100px) {
+  .layout-content {
+    padding: 12px;
+  }
+  .brand-name {
+    max-width: 120px;
   }
 }
 </style>

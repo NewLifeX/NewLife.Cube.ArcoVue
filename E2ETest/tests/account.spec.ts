@@ -8,7 +8,8 @@ test.describe('个人资料与安全设置', () => {
     await page.getByText('个人资料', { exact: true }).click();
     await page.waitForURL('**/account/profile');
 
-    const card = page.locator('.profile-card');
+    // 概要卡片与资料卡片共用 profile-card 样式，按标题定位可编辑的个人资料卡片
+    const card = page.locator('.profile-card').filter({ has: page.locator('.arco-card-header-title', { hasText: '个人资料' }) });
     await expect(card).toBeVisible();
     const nickInput = card.locator('.arco-form-item').filter({ hasText: '昵称' }).locator('input');
     await expect(nickInput).toBeVisible();
@@ -17,14 +18,18 @@ test.describe('个人资料与安全设置', () => {
     const original = await nickInput.inputValue();
 
     const next = uniqueName('昵称');
+    const saveButton = card.getByRole('button', { name: '保存' });
     await nickInput.fill(next);
-    await card.getByRole('button', { name: '保存' }).click();
+    await saveButton.click();
     await expectMessage(page, '资料已保存');
 
-    // 还原昵称，避免影响其它用例
+    // 还原昵称，避免影响其它用例：等第一次保存完全结束（按钮退出 loading）再保存，
+    // 否则 loading 期间点击会被忽略，导致头像菜单与工作台问候语残留测试昵称。
+    await expect.poll(async () => (await (await page.request.get('/api/Admin/User/Info')).json()).data?.displayName).toBe(next);
+    await expect(saveButton).not.toHaveClass(/arco-btn-loading/);
     await nickInput.fill(original);
-    await card.getByRole('button', { name: '保存' }).click();
-    await expectMessage(page, '资料已保存');
+    await saveButton.click();
+    await expect.poll(async () => (await (await page.request.get('/api/Admin/User/Info')).json()).data?.displayName).toBe(original);
   });
 
   test('安全设置：修改密码前端校验拦截', async ({ page }) => {
@@ -48,7 +53,7 @@ test.describe('个人资料与安全设置', () => {
   test('错误页：403 无权限提示', async ({ page }) => {
     await page.goto('/403');
     await expect(page.getByText('没有访问权限')).toBeVisible();
-    await expect(page.getByRole('button', { name: '返回首页' })).toBeVisible();
+    await expect(page.getByRole('button', { name: '返回工作台' })).toBeVisible();
 
     // 未匹配到实体元数据的路径给出友好降级，而不是白屏
     await page.goto('/no-such-page-for-e2e');

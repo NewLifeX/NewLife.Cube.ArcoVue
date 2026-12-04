@@ -12,6 +12,8 @@ export interface ColumnPrefs {
   hidden: string[];
   /** 列顺序（字段名） */
   order: string[];
+  /** 固定列（字段名 → left/right），缺省不固定 */
+  fixed?: Record<string, 'left' | 'right'>;
 }
 
 const STORAGE_PREFIX = 'cube.arco.columns.';
@@ -35,6 +37,7 @@ export function loadColumnPrefs(path: string): ColumnPrefs {
     return {
       hidden: Array.isArray(parsed.hidden) ? parsed.hidden.map(String) : [],
       order: Array.isArray(parsed.order) ? parsed.order.map(String) : [],
+      fixed: parsed.fixed && typeof parsed.fixed === 'object' ? parsed.fixed : undefined,
     };
   } catch {
     return { hidden: [], order: [] };
@@ -75,10 +78,14 @@ export function applyColumnPrefs(fields: DataField[], prefs: ColumnPrefs): DataF
   const lower = (text: string) => text.toLowerCase();
   const hidden = new Set((prefs.hidden ?? []).map(lower));
 
-  let result: DataField[] = fields.map((field) => ({
-    ...field,
-    visible: field.visible === false ? false : !hidden.has(lower(field.name)),
-  }));
+  let result: DataField[] = fields.map((field) => {
+    const fixed = prefs.fixed?.[lower(field.name)] ?? field.fixed;
+    return {
+      ...field,
+      fixed,
+      visible: field.visible === false ? false : !hidden.has(lower(field.name)),
+    };
+  });
 
   if (prefs.order?.length) {
     const byName = new Map(result.map((field) => [lower(field.name), field]));

@@ -1,7 +1,53 @@
 /**
- * 菜单工具：扁平化、关键字搜索（保留祖先）、路径面包屑。
+ * 菜单工具：扁平化、关键字搜索（名称 / 拼音 / 首字母）、路径面包屑、图标与跳转目标。
+ *
+ * 后端 `/Cube/MenuTree` 已下发 `visible`、`newWindow`、`pinYin`、`initials`，
+ * 皮肤只负责按这些字段渲染，不重复计算拼音。
  */
 import type { MenuItem } from '@newlifex/cube';
+
+/** 菜单元数据（后端可能省略部分可选字段） */
+type MenuNode = MenuItem & { icon?: string; newWindow?: boolean; visible?: boolean };
+
+/**
+ * 归一化菜单地址：去掉仅表示“站点根”的前导 `~`，补前导斜杠。
+ *
+ * Cube 菜单库中的地址可能是 `~/Admin/User`、`Admin/User` 或 `http(s)://…`；
+ * 前端路由只接受 `/Admin/User` 这种站内绝对路径。
+ *
+ * @param url 菜单地址
+ * @returns 站内路径或原样的外链
+ */
+export function normalizeMenuUrl(url?: string | null): string {
+  const text = (url ?? '').trim();
+  if (!text) return '';
+  if (/^(https?:)?\/\//i.test(text) || /^(mailto|tel):/i.test(text)) return text;
+  const withoutHome = text.replace(/^~+/, '');
+  return withoutHome.startsWith('/') ? withoutHome : `/${withoutHome}`;
+}
+
+/** 是否外部链接 */
+export function isExternalUrl(url?: string | null): boolean {
+  return /^(https?:)?\/\//i.test((url ?? '').trim()) || /^(mailto|tel):/i.test((url ?? '').trim());
+}
+
+/**
+ * 按 `visible` 过滤菜单树（隐藏菜单仍由后端返回，用于标签页标题解析）。
+ *
+ * @param menus 菜单树
+ * @returns 过滤后的菜单树；子节点会被递归过滤
+ */
+export function filterVisibleMenus(menus: MenuItem[]): MenuItem[] {
+  const result: MenuItem[] = [];
+  for (const item of menus ?? []) {
+    const children = filterVisibleMenus((item.children ?? []) as MenuItem[]);
+    const visible = (item as MenuNode).visible !== false;
+    // 目录节点本身不可见但有可见子节点时仍然保留，否则子菜单会丢失入口
+    if (!visible && !children.length) continue;
+    result.push({ ...item, children: children as MenuItem[] });
+  }
+  return result;
+}
 
 /** 扁平化菜单树（深度优先，跳过目录节点无 URL 的情况由调用方判断） */
 export function flattenMenus(menus: MenuItem[]): MenuItem[] {
@@ -16,8 +62,27 @@ export function flattenMenus(menus: MenuItem[]): MenuItem[] {
   return result;
 }
 
+/** 菜单节点是否命中关键字（名称 / 显示名 / 拼音全拼 / 拼音首字母 / URL） */
+export function matchMenu(item: MenuItem, keyword: string): boolean {
+  const text = (keyword ?? '').trim().toLowerCase();
+  if (!text) return true;
+  const node = item as MenuNode;
+  // 拼音与首字母按前缀匹配，避免输入单个字母时命中全部菜单
+  const pinyin = (node.pinYin ?? '').toLowerCase();
+  const initials = (node.initials ?? '').toLowerCase();
+  return (
+    String(item.name ?? '').toLowerCase().includes(text) ||
+    String(item.displayName ?? '').toLowerCase().includes(text) ||
+    pinyin.includes(text) ||
+    initials.startsWith(text) ||
+    normalizeMenuUrl(item.url).toLowerCase().includes(text)
+  );
+}
+
 /**
  * 按关键字过滤菜单树，保留命中节点的祖先链。
+ *
+ * 匹配范围：`name`、`displayName`、`pinYin`、`initials`、`url`。
  *
  * @param menus 菜单树
  * @param keyword 关键字（空则原样返回）
@@ -29,7 +94,7 @@ export function filterMenus(menus: MenuItem[], keyword: string): MenuItem[] {
   const walk = (items: MenuItem[]): MenuItem[] => {
     const result: MenuItem[] = [];
     for (const item of items) {
-      const hit = `${item.name ?? ''} ${item.displayName ?? ''}`.toLowerCase().includes(text);
+      const hit = matchMenu(item, text);
       const children = item.children?.length ? walk(item.children as MenuItem[]) : [];
       if (hit || children.length) {
         result.push({ ...item, children: (children.length ? children : hit ? item.children : []) as MenuItem[] });
@@ -41,6 +106,52 @@ export function filterMenus(menus: MenuItem[], keyword: string): MenuItem[] {
 }
 
 /**
+ * 键盘快捷入口：根层可跳转菜单（地址可能以 `~` 开头，统一归一化）。
+ *
+ * @param menus 菜单树
+ * @param keyword 关键字
+ * @param limit 最大条数
+ * @returns 快捷入口列表
+ */
+export function quickLinks(menus: MenuItem[], keyword = '', limit = 8): MenuItem[] {
+  const roots = (menus ?? []).filter((item) => !!normalizeMenuUrl(item.url) && !isExternalUrl(item.url));
+  const hits = keyword.trim() ? roots.filter((item) => matchMenu(item, keyword)) : roots;
+  return hits.slice(0, limit);
+}
+
+/**
+ * 搜索面板候选：在菜单树中搜索可跳转项，按层级深度优先。
+ *
+ * @param menus 菜单树
+ * @param keyword 关键字
+ * @param limit 最大条数
+ * @returns 命中菜单
+ */
+export function searchMenuItems(menus: MenuItem[], keyword: string, limit = 12): MenuItem[] {
+  const text = (keyword ?? '').trim();
+  if (!text) return [];
+  return flattenMenus(menus)
+    .filter((item) => !!normalizeMenuUrl(item.url) && !isExternalUrl(item.url) && matchMenu(item, text))
+    .slice(0, limit);
+}
+
+/** 菜单跳转目标：`newWindow=true` 的菜单在新窗口打开 */
+export function menuTarget(item: MenuItem): '_blank' | '_self' {
+  return (item as MenuNode).newWindow ? '_blank' : '_self';
+}
+
+/** 菜单是否需要在当前窗口内路由跳转（站内且非新窗口） */
+export function isRouterMenu(item: MenuItem): boolean {
+  const url = normalizeMenuUrl(item.url);
+  return !!url && !isExternalUrl(url) && menuTarget(item) === '_self';
+}
+
+/** 面包屑文本：从菜单链取显示名（跳过根节点） */
+export function breadcrumbOf(chain: MenuItem[]): string[] {
+  return (chain ?? []).slice(1).map((item) => item.displayName || item.name);
+}
+
+/**
  * 查找路径对应的菜单节点链（根 → 当前）。
  *
  * @param menus 菜单树
@@ -48,11 +159,11 @@ export function filterMenus(menus: MenuItem[], keyword: string): MenuItem[] {
  * @returns 菜单链；未命中返回空数组
  */
 export function findMenuChain(menus: MenuItem[], path: string): MenuItem[] {
-  const target = (path ?? '').toLowerCase().replace(/\/+$/, '');
+  const target = normalizeMenuUrl(path).toLowerCase().replace(/\/+$/, '');
   const walk = (items: MenuItem[], chain: MenuItem[]): MenuItem[] | null => {
     for (const item of items) {
       const nextChain = [...chain, item];
-      const url = (item.url ?? '').toLowerCase().replace(/\/+$/, '');
+      const url = normalizeMenuUrl(item.url).toLowerCase().replace(/\/+$/, '');
       if (url && target.endsWith(url)) return nextChain;
       if (item.children?.length) {
         const found = walk(item.children as MenuItem[], nextChain);
@@ -106,6 +217,104 @@ export function resolveMenuIcon(icon?: string): string {
     'fa-bell': 'icon-notification',
     'fa-cube': 'icon-apps',
     'fa-apps': 'icon-apps',
+    'fa-plus': 'icon-plus',
+    'fa-plus-circle': 'icon-plus',
+    'fa-trash': 'icon-delete',
+    'fa-trash-o': 'icon-delete',
+    'fa-download': 'icon-download',
+    'fa-upload': 'icon-upload',
+    'fa-refresh': 'icon-refresh',
+    'fa-search': 'icon-search',
+    'fa-check': 'icon-check',
+    'fa-times': 'icon-close',
+    'fa-info-circle': 'icon-info-circle',
+    'fa-exclamation-circle': 'icon-exclamation-circle',
+    // 后端也可能是 Arco 组件名（PascalCase），统一按小写匹配
+    home: 'icon-home',
+    dashboard: 'icon-dashboard',
+    user: 'icon-user',
+    users: 'icon-user-group',
+    'user-group': 'icon-user-group',
+    team: 'icon-user-group',
+    setting: 'icon-settings',
+    settings: 'icon-settings',
+    menu: 'icon-menu',
+    list: 'icon-list',
+    file: 'icon-file',
+    files: 'icon-folder',
+    folder: 'icon-folder',
+    tree: 'icon-mind-mapping',
+    sitemap: 'icon-mind-mapping',
+    database: 'icon-storage',
+    storage: 'icon-storage',
+    safe: 'icon-safe',
+    shield: 'icon-safe',
+    lock: 'icon-lock',
+    globe: 'icon-globe',
+    language: 'icon-language',
+    email: 'icon-email',
+    notification: 'icon-notification',
+    message: 'icon-message',
+    app: 'icon-apps',
+    apps: 'icon-apps',
+    'circle-plus': 'icon-plus',
+    plus: 'icon-plus',
+    delete: 'icon-delete',
+    download: 'icon-download',
+    upload: 'icon-upload',
+    refresh: 'icon-refresh',
+    search: 'icon-search',
+    calendar: 'icon-calendar',
+    clock: 'icon-clock-circle',
+    book: 'icon-book',
+    'bar-chart': 'icon-bar-chart',
+    chart: 'icon-bar-chart',
+    'line-chart': 'icon-line-chart',
+    'pie-chart': 'icon-pie-chart',
+    archive: 'icon-archive',
+    bug: 'icon-bug',
+    code: 'icon-code',
+    command: 'icon-command',
+    computer: 'icon-computer',
+    cloud: 'icon-cloud',
+    desktop: 'icon-desktop',
+    drive: 'icon-drive-file',
+    edit: 'icon-edit',
+    experiment: 'icon-experiment',
+    export: 'icon-export',
+    filter: 'icon-filter',
+    fire: 'icon-fire',
+    gift: 'icon-gift',
+    idcard: 'icon-idcard',
+    import: 'icon-import',
+    info: 'icon-info-circle',
+    layers: 'icon-layers',
+    link: 'icon-link',
+    location: 'icon-location',
+    mobile: 'icon-mobile',
+    moon: 'icon-moon',
+    option: 'icon-options',
+    pen: 'icon-pen',
+    phone: 'icon-phone',
+    poweroff: 'icon-poweroff',
+    printer: 'icon-printer',
+    public: 'icon-public',
+    robot: 'icon-robot',
+    rocket: 'icon-rocket',
+    schedule: 'icon-schedule',
+    send: 'icon-send',
+    server: 'icon-storage',
+    share: 'icon-share-alt',
+    skin: 'icon-skin',
+    stamp: 'icon-stamp',
+    sun: 'icon-sun',
+    sync: 'icon-sync',
+    tag: 'icon-tag',
+    tags: 'icon-tag',
+    thunderbolt: 'icon-thunderbolt',
+    tool: 'icon-tool',
+    video: 'icon-video-camera',
+    wifi: 'icon-wifi',
   };
   return map[name] ?? '';
 }

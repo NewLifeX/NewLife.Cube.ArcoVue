@@ -2,12 +2,26 @@ import { createApp } from 'vue';
 import { createPinia } from 'pinia';
 import ArcoVue from '@arco-design/web-vue';
 import '@arco-design/web-vue/dist/arco.css';
+import { extractTokenFromHash } from '@newlifex/cube';
 import App from './App.vue';
 import router from './router';
-import { applyDarkMode, loadDarkMode } from '@/utils/theme';
+import cubeApi from './api';
+import { applyDarkMode, applyLayoutMode, loadDarkMode, loadLayoutMode } from '@/utils/theme';
+import { applyLanguage, loadLanguage } from '@/utils/language';
 import { buildLoginLocation, isAuthPath } from '@/utils/redirect';
 
 applyDarkMode(loadDarkMode());
+applyLayoutMode(loadLayoutMode());
+applyLanguage(loadLanguage() || undefined);
+
+// SSO/OAuth 回跳：令牌放在锚点（#token=…），必须在路由守卫判登录之前写入 TokenManager
+const hashToken = extractTokenFromHash(window.location.hash);
+if (hashToken) {
+  cubeApi.tokenManager.setToken(hashToken);
+  const clean = new URL(window.location.href);
+  clean.hash = '';
+  window.history.replaceState({}, document.title, clean.toString());
+}
 
 const app = createApp(App);
 

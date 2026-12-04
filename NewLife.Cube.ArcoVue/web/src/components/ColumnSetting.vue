@@ -2,13 +2,13 @@
   <a-popover trigger="click" position="bl" @popup-visible-change="onVisibleChange">
     <a-button>
       <template #icon><icon-settings /></template>
-      列设置
+      {{ t('列设置') }}
     </a-button>
     <template #content>
       <div class="column-setting">
         <div class="column-header">
-          <span>显示列与顺序</span>
-          <a-link @click="reset">恢复默认</a-link>
+          <span>{{ t('显示列与顺序') }}</span>
+          <a-link @click="reset">{{ t('恢复默认') }}</a-link>
         </div>
         <div class="column-list">
           <div v-for="(item, index) in orderedFields" :key="item.name" class="column-row">
@@ -16,6 +16,16 @@
               {{ item.header || item.displayName || item.name }}
             </a-checkbox>
             <a-space size="mini">
+              <a-select
+                :model-value="fixedOf(item.name)"
+                size="mini"
+                style="width: 78px"
+                @change="(v: any) => setFixed(item.name, v)"
+              >
+                <a-option value="">{{ t('不固定') }}</a-option>
+                <a-option value="left">{{ t('固定在左') }}</a-option>
+                <a-option value="right">{{ t('固定在右') }}</a-option>
+              </a-select>
               <a-button size="mini" type="text" :disabled="index === 0" @click="move(index, -1)">
                 <template #icon><icon-up /></template>
               </a-button>
@@ -24,6 +34,9 @@
               </a-button>
             </a-space>
           </div>
+        </div>
+        <div class="column-footer">
+          <span class="column-tip">{{ t('设置自动保存到本机') }}</span>
         </div>
       </div>
     </template>
@@ -35,6 +48,7 @@ import { computed, ref, watch } from 'vue';
 import { IconDown, IconSettings, IconUp } from '@arco-design/web-vue/es/icon';
 import type { DataField } from '@newlifex/cube';
 import type { ColumnPrefs } from '@/utils/prefs';
+import { t } from '@/utils/i18n';
 
 const props = defineProps<{
   fields: DataField[];
@@ -48,6 +62,7 @@ const emit = defineEmits<{
 
 const names = ref<string[]>([]);
 const hidden = ref<Set<string>>(new Set());
+const fixedMap = ref<Record<string, 'left' | 'right'>>({});
 
 function syncFromPrefs() {
   const order = prefs.value.order?.length ? prefs.value.order : props.fields.map((field) => field.name);
@@ -68,6 +83,10 @@ function syncFromPrefs() {
     if (field.visible === false && !(prefs.value.order ?? []).length) nextHidden.add(field.name.toLowerCase());
   }
   hidden.value = nextHidden;
+
+  const nextFixed: Record<string, 'left' | 'right'> = {};
+  for (const [name, value] of Object.entries(prefs.value.fixed ?? {})) nextFixed[name.toLowerCase()] = value;
+  fixedMap.value = nextFixed;
 }
 
 watch(() => props.fields, syncFromPrefs, { immediate: true, deep: false });
@@ -81,8 +100,27 @@ const orderedFields = computed(() => {
 function publish() {
   const orders = orderedFields.value.map((field) => field.name);
   const hiddenNames = orderedFields.value.filter((field) => hidden.value.has(field.name.toLowerCase())).map((field) => field.name);
-  const next: ColumnPrefs = { order: orders, hidden: hiddenNames };
+  const fixed: Record<string, 'left' | 'right'> = {};
+  for (const field of orderedFields.value) {
+    const value = fixedMap.value[field.name.toLowerCase()];
+    if (value) fixed[field.name] = value;
+  }
+  const next: ColumnPrefs = { order: orders, hidden: hiddenNames, fixed };
   emit('change', next);
+}
+
+function fixedOf(name: string): '' | 'left' | 'right' {
+  return fixedMap.value[name.toLowerCase()] ?? '';
+}
+
+function setFixed(name: string, value: unknown) {
+  const key = name.toLowerCase();
+  const text = String(value ?? '');
+  const next = { ...fixedMap.value };
+  if (text === 'left' || text === 'right') next[key] = text;
+  else delete next[key];
+  fixedMap.value = next;
+  publish();
 }
 
 function toggle(name: string, checked: boolean) {
@@ -106,9 +144,10 @@ function move(index: number, delta: number) {
 function reset() {
   const order = props.fields.map((field) => field.name);
   const defaultHidden = props.fields.filter((field) => field.visible === false).map((field) => field.name);
-  emit('change', { order, hidden: defaultHidden });
+  emit('change', { order, hidden: defaultHidden, fixed: {} });
   names.value = order;
   hidden.value = new Set(defaultHidden.map((name) => name.toLowerCase()));
+  fixedMap.value = {};
 }
 
 function onVisibleChange() {
@@ -138,5 +177,14 @@ function onVisibleChange() {
   justify-content: space-between;
   gap: 8px;
   padding: 3px 0;
+}
+.column-footer {
+  border-top: 1px solid var(--color-border-2);
+  margin-top: 6px;
+  padding-top: 6px;
+}
+.column-tip {
+  font-size: 11px;
+  color: var(--color-text-3);
 }
 </style>

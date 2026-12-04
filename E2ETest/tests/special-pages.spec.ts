@@ -6,7 +6,6 @@ import { collectPageErrors } from './helpers';
  * 用例验证“优雅降级”：显示友好提示、不泄露数据、不产生脚本错误。
  */
 const unsupportedPages = [
-  { path: '/School/Abc', name: 'Abc 普通控制器' },
   { path: '/Admin/File', name: '文件管理' },
   { path: '/Admin/Db', name: '数据库管理' },
   { path: '/Admin/Lov', name: '值集管理' },

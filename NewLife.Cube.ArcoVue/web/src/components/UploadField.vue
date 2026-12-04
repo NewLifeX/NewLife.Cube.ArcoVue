@@ -7,7 +7,7 @@
       <a-input
         :model-value="String(value ?? '')"
         :disabled="disabled"
-        :placeholder="isImage ? '图片地址' : '附件地址'"
+        :placeholder="isImage ? t('图片地址') : t('附件地址')"
         allow-clear
         @update:model-value="(v: string) => emit('update:value', v)"
       >
@@ -16,10 +16,11 @@
           <icon-attachment v-else />
         </template>
       </a-input>
-      <a-button v-if="!disabled" :loading="uploading" @click="chooseFile">上传</a-button>
-      <a-link v-if="value && !isImage" :href="String(value)" target="_blank">下载</a-link>
+      <a-button v-if="!disabled" :loading="uploading" @click="chooseFile">{{ t('上传') }}</a-button>
+      <a-link v-if="value && !isImage" :href="String(value)" target="_blank">{{ t('下载') }}</a-link>
     </div>
     <input ref="inputRef" type="file" class="upload-input" :accept="accept" @change="onFileChange" />
+    <div class="upload-tip">{{ limitTip }}</div>
   </div>
 </template>
 
@@ -29,6 +30,8 @@ import { Message } from '@arco-design/web-vue';
 import { IconAttachment, IconImage } from '@arco-design/web-vue/es/icon';
 import type { DataField } from '@newlifex/cube';
 import cubeApi from '@/api';
+import { t } from '@/utils/i18n';
+import { FILE_EXTENSIONS, IMAGE_EXTENSIONS, UPLOAD_LIMITS, acceptOf, validateUpload } from '@/utils/upload';
 
 const props = defineProps<{
   field: DataField;
@@ -49,7 +52,8 @@ const uploading = ref(false);
 
 const itemType = computed(() => (props.field.itemType ?? '').trim().toLowerCase());
 const isImage = computed(() => itemType.value.startsWith('image') || itemType.value === 'avatar' || itemType.value === 'photo');
-const accept = computed(() => (isImage.value ? 'image/*' : undefined));
+const accept = computed(() => acceptOf(isImage.value ? IMAGE_EXTENSIONS : FILE_EXTENSIONS));
+const limitTip = computed(() => t('支持 {0}，最大 {1}MB', isImage.value ? t('图片') : t('常用文件'), isImage.value ? UPLOAD_LIMITS.image : UPLOAD_LIMITS.file));
 
 function chooseFile() {
   inputRef.value?.click();
@@ -61,7 +65,13 @@ async function onFileChange(event: Event) {
   input.value = '';
   if (!file) return;
   if (!props.uploadType) {
-    Message.warning('当前字段不支持上传，请直接填写地址');
+    Message.warning(t('当前字段不支持上传，请直接填写地址'));
+    return;
+  }
+  // 前端先拦类型与大小，服务端仍会二次校验
+  const invalid = validateUpload(file, { image: isImage.value });
+  if (invalid) {
+    Message.warning(invalid);
     return;
   }
   uploading.value = true;
@@ -73,12 +83,12 @@ async function onFileChange(event: Event) {
     const path = (res.data as { filePath?: string } | null)?.filePath;
     if (path) {
       emit('update:value', path);
-      Message.success('上传成功');
+      Message.success(t('上传成功'));
     } else {
-      Message.error(res.message || '上传失败');
+      Message.error(res.message || t('upload.typeRejected', file.name));
     }
   } catch (ex) {
-    Message.error(ex instanceof Error ? ex.message : '上传失败');
+    Message.error(ex instanceof Error ? ex.message : t('上传失败'));
   } finally {
     uploading.value = false;
   }
@@ -108,5 +118,10 @@ async function onFileChange(event: Event) {
 }
 .upload-input {
   display: none;
+}
+.upload-tip {
+  margin-top: 4px;
+  font-size: 11px;
+  color: var(--color-text-3);
 }
 </style>

@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
-import { collectPageErrors } from './helpers';
+import { collectPageErrors, visibleModal } from './helpers';
 
 let ctx: APIRequestContext;
 let originalAiSwitch = false;
@@ -62,7 +62,7 @@ test.describe('AI 助手', () => {
   });
 
   test('快捷指令按页面类型显示：列表页提供分析与诊断', async ({ page }) => {
-    await page.goto('/School/Student');
+    await page.goto('/Admin/User');
     await openAiPanel(page);
 
     const quick = page.locator('.ai-quick .arco-btn');
@@ -154,16 +154,16 @@ test.describe('AI 助手', () => {
       await route.fulfill({ status: 200, contentType: 'text/event-stream', body });
     });
 
-    await page.goto('/School/Student');
+    await page.goto('/Admin/User');
     await openAiPanel(page);
     await sendMessage(page, '帮我填写当前表单');
 
-    const modal = page.locator('.arco-modal');
+    const modal = visibleModal(page);
     await expect(modal).toBeVisible();
     await expect(modal.getByPlaceholder('请输入名称')).toHaveValue(name);
     await expect(modal.getByPlaceholder('请输入年龄')).toHaveValue('22');
     await expect(page.locator('.ai-panel .ai-tool-done')).toHaveCount(1);
-    await page.locator('.arco-modal-footer .arco-btn').first().click();
+    await modal.locator('.arco-modal-footer .arco-btn').first().click();
   });
 
   test('run_js 事件在页面执行并回传结果', async ({ page }) => {

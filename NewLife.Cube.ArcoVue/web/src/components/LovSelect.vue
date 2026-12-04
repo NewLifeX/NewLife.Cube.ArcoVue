@@ -19,6 +19,7 @@ import type { DataField } from '@newlifex/cube';
 import { resolveWidget } from '@newlifex/cube';
 import cubeApi from '@/api';
 import { createLovLoader, optionsFromDataSource, type LovOption } from '@/utils/lov';
+import { t } from '@/utils/i18n';
 
 const props = defineProps<{
   field: DataField;
@@ -41,7 +42,7 @@ const multiple = computed(() => {
   return widget === 'lovMulti' || !!props.field.multiple;
 });
 const label = computed(() => props.field.displayName || props.field.name);
-const placeholder = computed(() => `请选择${label.value}`);
+const placeholder = computed(() => t('请选择{0}', label.value));
 
 const filteredOptions = computed(() => {
   const parent = props.parentValue;

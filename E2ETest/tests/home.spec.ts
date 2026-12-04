@@ -30,7 +30,8 @@ test.describe('首页工作台', () => {
 
   test('刷新按钮可重新加载工作台', async ({ page }) => {
     await page.goto('/home');
-    await page.getByRole('button', { name: '刷新' }).click();
+    // 顶栏还有一个“刷新当前页”按钮，按精确名称匹配工作台的刷新按钮
+    await page.getByRole('button', { name: '刷新', exact: true }).click();
     await expect(page.getByRole('heading', { level: 2 })).toContainText('管理员');
     await expect(page.getByText('用户总数')).toBeVisible();
   });

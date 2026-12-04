@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { languageHeaders, loadLanguage, saveLanguage } from '@/utils/language';
+import { t } from '@/utils/i18n';
 import { loadTenant, saveTenant, tenantHeaders } from '@/utils/tenant';
 
 function installStorage() {
@@ -42,6 +43,24 @@ describe('语言偏好', () => {
   it('无 localStorage 时安全降级', () => {
     expect(loadLanguage()).toBe('');
     expect(() => saveLanguage('en-US')).not.toThrow();
+  });
+});
+
+describe('皮肤词表', () => {
+  it('以中文源文为键，按当前语言回退到英文并替换占位符', () => {
+    installStorage();
+    saveLanguage('zh-CN');
+    expect(t('保存')).toBe('保存');
+    saveLanguage('en-US');
+    expect(t('保存')).toBe('Save');
+    expect(t('支持 {0}，最大 {1}MB', 'Images', 5)).toBe('Supports Images, up to 5MB');
+  });
+
+  it('语义键与中文源文键共存', () => {
+    installStorage();
+    saveLanguage('en-US');
+    expect(t('common.ok')).toBe('OK');
+    expect(t('list.import.result', 2, 1)).toBe('Import done: 2 succeeded, 1 failed');
   });
 });
 

@@ -9,6 +9,7 @@ import {
   submitModal,
   tableRows,
   uniqueName,
+  visibleModal,
 } from './helpers';
 
 let ctx: APIRequestContext;
@@ -37,13 +38,12 @@ test.describe('系统用户完整操作', () => {
     await page.goto('/Admin/User');
     await openAddModal(page);
     await submitModal(page);
-    const alert = page.locator('.arco-modal .arco-alert');
+    const modal = visibleModal(page);
+    const alert = modal.locator('.arco-alert');
     await expect(alert).toBeVisible();
     await expect(alert).toContainText('名称不能为空');
     await expect(alert).toContainText('性别不能为空');
-    await expect(alert).toContainText('登录次数不能为空');
-    await expect(alert).toContainText('在线时间不能为空');
-    await page.locator('.arco-modal-footer .arco-btn-secondary').click();
+    await modal.locator('.arco-modal-footer .arco-btn-secondary').click();
   });
 
   test('新增、搜索、编辑与删除用户', async ({ page }) => {
@@ -58,11 +58,6 @@ test.describe('系统用户完整操作', () => {
     await modal.getByPlaceholder('请输入昵称').fill(displayName);
     await selectModalOption(page, '请选择性别', '男');
     await selectModalOption(page, '请选择角色', '普通用户');
-    await modal.getByPlaceholder('请输入登录次数').fill('0');
-    const spanInputs = modal.locator('.field-timespan input');
-    await spanInputs.nth(0).fill('0');
-    await spanInputs.nth(1).fill('0');
-    await spanInputs.nth(2).fill('0');
     await submitModal(page);
     await expectMessage(page, '新增成功');
 
@@ -82,7 +77,7 @@ test.describe('系统用户完整操作', () => {
 
     // 编辑昵称
     await row.getByRole('button', { name: '编辑' }).click();
-    await page.locator('.arco-modal').getByPlaceholder('请输入昵称').fill(newDisplayName);
+    await visibleModal(page).getByPlaceholder('请输入昵称').fill(newDisplayName);
     await submitModal(page);
     await expectMessage(page, '编辑成功');
     await searchKeyword(page, name);

@@ -3,14 +3,14 @@
     <a-textarea
       :model-value="String(value ?? '')"
       :disabled="disabled"
-      placeholder="请输入 JSON"
+      :placeholder="t('请输入 JSON')"
       :auto-size="{ minRows: 5, maxRows: 14 }"
       @update:model-value="onInput"
     />
     <div class="json-actions">
       <a-space>
-        <a-button size="mini" :disabled="disabled" @click="formatJson">格式化</a-button>
-        <a-button size="mini" :disabled="disabled" @click="compressJson">压缩</a-button>
+        <a-button size="mini" :disabled="disabled" @click="formatJson">{{ t('格式化') }}</a-button>
+        <a-button size="mini" :disabled="disabled" @click="compressJson">{{ t('压缩') }}</a-button>
       </a-space>
       <span v-if="error" class="json-error">{{ error }}</span>
     </div>
@@ -19,6 +19,7 @@
 
 <script setup lang="ts">
 import { ref } from 'vue';
+import { t } from '@/utils/i18n';
 
 const props = defineProps<{
   value?: unknown;
@@ -39,7 +40,7 @@ function parse(): unknown {
     error.value = '';
     return parsed;
   } catch (ex) {
-    error.value = ex instanceof Error ? ex.message : 'JSON 格式不正确';
+    error.value = ex instanceof Error ? ex.message : t('JSON 格式不正确');
     return undefined;
   }
 }
@@ -55,7 +56,7 @@ function onInput(text: string) {
     JSON.parse(trimmed);
     error.value = '';
   } catch (ex) {
-    error.value = ex instanceof Error ? ex.message : 'JSON 格式不正确';
+    error.value = ex instanceof Error ? ex.message : t('JSON 格式不正确');
   }
 }
 

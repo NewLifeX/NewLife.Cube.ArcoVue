@@ -2,65 +2,65 @@
   <div class="forgot-wrap">
     <a-card class="forgot-card" :bordered="false">
       <div class="forgot-header">
-        <h2>重置密码</h2>
+        <h2>{{ t('重置密码') }}</h2>
         <p v-if="siteConfig?.name" class="forgot-sub">{{ siteConfig.name }}</p>
       </div>
 
-      <a-alert v-if="channels.length === 0" type="warning" show-icon title="站点未开启短信或邮件通道，暂不支持自助重置密码，请联系管理员" />
+      <a-alert v-if="channels.length === 0" type="warning" show-icon :title="t('站点未开启短信或邮件通道，暂不支持自助重置密码，请联系管理员')" />
 
       <a-form v-else-if="step === 'input'" :model="form" layout="vertical" @submit="onSendCode">
-        <a-form-item label="手机号或邮箱" field="username">
-          <a-input v-model="form.username" placeholder="请输入手机号或邮箱" allow-clear />
+        <a-form-item :label="t('手机号或邮箱')" field="username">
+          <a-input v-model="form.username" :placeholder="t('请输入手机号或邮箱')" allow-clear />
         </a-form-item>
-        <a-form-item v-if="channels.length > 1" label="验证渠道">
+        <a-form-item v-if="channels.length > 1" :label="t('验证渠道')">
           <a-radio-group v-model="form.channel" type="button">
             <a-radio v-for="channel in channels" :key="channel" :value="channel">
-              {{ channel === 'Sms' ? '短信' : '邮箱' }}
+              {{ channel === 'Sms' ? t('短信') : t('邮箱') }}
             </a-radio>
           </a-radio-group>
         </a-form-item>
-        <a-form-item v-if="showCaptcha" label="图形验证码">
+        <a-form-item v-if="showCaptcha" :label="t('图形验证码')">
           <div class="captcha-row">
-            <a-input v-model="captchaCode" placeholder="请输入图形验证码" class="captcha-input" allow-clear />
-            <div class="captcha-image" title="点击刷新" @click="loadCaptcha">
-              <img v-if="captchaImageSrc" :src="captchaImageSrc" alt="验证码" />
+            <a-input v-model="captchaCode" :placeholder="t('请输入图形验证码')" class="captcha-input" allow-clear />
+            <div class="captcha-image" :title="t('点击刷新')" @click="loadCaptcha">
+              <img v-if="captchaImageSrc" :src="captchaImageSrc" :alt="t('验证码')" />
               <span v-else v-html="captchaSvg"></span>
             </div>
           </div>
         </a-form-item>
         <a-alert v-if="error" type="error" :title="error" class="forgot-alert" />
         <a-form-item>
-          <a-button type="primary" long @click="onSendCode" :loading="sending">发送验证码</a-button>
+          <a-button type="primary" long @click="onSendCode" :loading="sending">{{ t('发送验证码') }}</a-button>
         </a-form-item>
         <a-form-item>
-          <a-link @click="router.push('/login')">返回登录</a-link>
+          <a-link @click="router.push('/login')">{{ t('返回登录') }}</a-link>
         </a-form-item>
       </a-form>
 
       <a-form v-else :model="form" layout="vertical" @submit="onConfirmReset">
-        <a-form-item label="验证码">
+        <a-form-item :label="t('验证码')">
           <a-input-group>
-            <a-input v-model="form.code" placeholder="请输入验证码" style="flex: 1" allow-clear />
+            <a-input v-model="form.code" :placeholder="t('请输入验证码')" style="flex: 1" allow-clear />
             <a-button :disabled="countdown > 0" :loading="sending" @click="onSendCode">
-              {{ countdown > 0 ? `${countdown}s` : '重新发送' }}
+              {{ countdown > 0 ? `${countdown}s` : t('重新发送') }}
             </a-button>
           </a-input-group>
         </a-form-item>
-        <a-form-item label="新密码">
-          <a-input-password v-model="form.newPassword" placeholder="请输入新密码" allow-clear />
+        <a-form-item :label="t('新密码')">
+          <a-input-password v-model="form.newPassword" :placeholder="t('请输入新密码')" allow-clear />
         </a-form-item>
-        <a-form-item label="确认密码">
-          <a-input-password v-model="form.confirmPassword" placeholder="请再次输入新密码" allow-clear />
+        <a-form-item :label="t('确认密码')">
+          <a-input-password v-model="form.confirmPassword" :placeholder="t('请再次输入新密码')" allow-clear />
         </a-form-item>
         <a-alert v-if="error" type="error" :title="error" class="forgot-alert" />
         <a-form-item>
-          <a-button type="primary" long @click="onConfirmReset" :loading="submitting">确认重置</a-button>
+          <a-button type="primary" long @click="onConfirmReset" :loading="submitting">{{ t('确认重置') }}</a-button>
         </a-form-item>
         <a-form-item>
           <a-space>
-            <a-link @click="onBack">上一步</a-link>
+            <a-link @click="onBack">{{ t('上一步') }}</a-link>
             <a-divider direction="vertical" />
-            <a-link @click="router.push('/login')">返回登录</a-link>
+            <a-link @click="router.push('/login')">{{ t('返回登录') }}</a-link>
           </a-space>
         </a-form-item>
       </a-form>
@@ -76,6 +76,7 @@ import { encryptPassword } from '@newlifex/cube';
 import type { LoginConfig, SiteConfig } from '@newlifex/cube';
 import cubeApi from '@/api';
 import { validatePassword, validatePasswordConfirm } from '@/utils/password';
+import { t } from '@/utils/i18n';
 
 const router = useRouter();
 
@@ -143,11 +144,11 @@ async function loadCaptcha() {
 
 async function onSendCode() {
   if (!form.username) {
-    Message.warning('请输入手机号或邮箱');
+    Message.warning(t('请输入手机号或邮箱'));
     return;
   }
   if (showCaptcha.value && !captchaCode.value) {
-    Message.warning('请输入图形验证码');
+    Message.warning(t('请输入图形验证码'));
     return;
   }
   if (channels.value.length === 1) form.channel = channels.value[0];
@@ -162,15 +163,15 @@ async function onSendCode() {
       captchaCode: captchaCode.value || undefined,
     });
     if (res.code !== 0) {
-      error.value = res.message || '发送失败，请稍后重试';
+      error.value = res.message || t('发送失败，请稍后重试');
       if (showCaptcha.value) await loadCaptcha();
       return;
     }
     step.value = 'verify';
     startCountdown();
-    Message.success('验证码已发送');
+    Message.success(t('验证码已发送'));
   } catch (ex) {
-    error.value = ex instanceof Error ? ex.message : '发送失败，请稍后重试';
+    error.value = ex instanceof Error ? ex.message : t('发送失败，请稍后重试');
   } finally {
     sending.value = false;
   }
@@ -178,7 +179,7 @@ async function onSendCode() {
 
 async function onConfirmReset() {
   if (!form.code) {
-    error.value = '请输入验证码';
+    error.value = t('请输入验证码');
     return;
   }
   const passwordError = validatePassword(form.newPassword, config.value?.security);
@@ -217,13 +218,13 @@ async function onConfirmReset() {
       challengeId,
     });
     if (res.code !== 0) {
-      error.value = res.message || '重置失败，请重试';
+      error.value = res.message || t('重置失败，请重试');
       return;
     }
-    Message.success('密码重置成功，请使用新密码登录');
+    Message.success(t('密码重置成功，请使用新密码登录'));
     await router.push('/login');
   } catch (ex) {
-    error.value = ex instanceof Error ? ex.message : '重置失败，请重试';
+    error.value = ex instanceof Error ? ex.message : t('重置失败，请重试');
   } finally {
     submitting.value = false;
   }

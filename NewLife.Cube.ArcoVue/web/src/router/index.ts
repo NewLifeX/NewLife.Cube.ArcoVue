@@ -96,6 +96,43 @@ const routes: RouteRecordRaw[] = [
         meta: { title: t('文件管理') },
       },
       {
+        // 后端菜单沿用 MVC 专用页路径，映射到 SPA 的专用页实现（H-05 / H-06）
+        path: 'Admin/File',
+        redirect: '/admin/files',
+      },
+      {
+        path: 'admin/db',
+        name: 'Database',
+        component: () => import('@/views/admin/database.vue'),
+        meta: { title: t('数据库') },
+      },
+      {
+        path: 'admin/lov',
+        name: 'ValueSets',
+        component: () => import('@/views/admin/lov.vue'),
+        meta: { title: t('值集管理') },
+      },
+      {
+        path: 'admin/widgets',
+        name: 'Widgets',
+        component: () => import('@/views/admin/widgets.vue'),
+        meta: { title: t('工作台部件') },
+      },
+      {
+        path: 'Cube/Widget',
+        redirect: '/admin/widgets',
+      },
+      {
+        path: 'Admin/NotificationSend',
+        redirect: '/admin/notify-send',
+      },
+      {
+        path: 'admin/notify-send',
+        name: 'NotifySend',
+        component: () => import('@/views/admin/notify-send.vue'),
+        meta: { title: t('通知发送') },
+      },
+      {
         path: 'admin/settings',
         name: 'Settings',
         component: () => import('@/views/admin/settings.vue'),

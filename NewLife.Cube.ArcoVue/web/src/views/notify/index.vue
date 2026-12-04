@@ -355,6 +355,23 @@ function canHandle(item?: NotifyMessage | null): boolean {
   return !!item && !item.handled && !!item.bizId;
 }
 
+/**
+ * 标记已读是"先请求后改本地状态"，列表却可能被 SSE/轮询/分类计数触发的刷新用旧数据覆盖，
+ * 让刚变成已读的行又变回未读。这里记住这些 id，直到服务端真的返回已读为止。
+ */
+const pendingRead = new Set<string>();
+function mergeRead(items: NotifyMessage[]): NotifyMessage[] {
+  return items.map((item) => {
+    const id = String(item.id);
+    if (!pendingRead.has(id)) return item;
+    if (item.read) {
+      pendingRead.delete(id);
+      return item;
+    }
+    return { ...item, read: true };
+  });
+}
+
 async function load() {
   loading.value = true;
   error.value = '';
@@ -369,7 +386,7 @@ async function load() {
       start: range.value?.[0],
       end: range.value?.[1],
     });
-    messages.value = statusFilter.value === 'handled' ? page.items.filter((item) => item.handled) : page.items;
+    messages.value = statusFilter.value === 'handled' ? mergeRead(page.items.filter((item) => item.handled)) : mergeRead(page.items);
     total.value = Math.max(Number(page.totalCount) || 0, (pageIndex.value - 1) * pageSize.value + messages.value.length);
     if (detail.value) {
       const found = messages.value.find((item) => item.id === detail.value?.id);
@@ -443,18 +460,21 @@ function onPageSizeChange(size: number) {
 
 async function read(item: NotifyMessage) {
   try {
+    pendingRead.add(String(item.id));
     await markRead(item);
     item.read = true;
     unread.value = Math.max(0, unread.value - 1);
     if (detail.value?.id === item.id) detail.value = { ...detail.value, read: true };
     void loadCounts();
   } catch (ex) {
+    pendingRead.delete(String(item.id));
     Message.error(ex instanceof Error ? ex.message : t('操作失败'));
   }
 }
 
 async function readAll() {
   try {
+    messages.value.forEach((item) => pendingRead.add(String(item.id)));
     await markAllRead();
     unread.value = 0;
     counts.value = Object.fromEntries(Object.keys(counts.value).map((key) => [key, 0]));

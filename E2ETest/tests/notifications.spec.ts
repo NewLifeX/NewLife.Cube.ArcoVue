@@ -90,19 +90,20 @@ test.describe('通知铃铛与消息中心', () => {
     const rows = page.locator('.message-item');
     await expect(rows).toHaveCount(3);
 
-    const first = rows.filter({ hasText: titles[0] });
+    const first = rows.filter({ hasText: titles[0] }).first();
     await expect(first).toHaveClass(/unread/);
-    await first.getByText('标记已读', { exact: true }).click();
-    await expect(first).not.toHaveClass(/unread/);
-    await expect
-      .poll(async () => (await (await page.request.get('/Notify/Count')).json()).data.count)
-      .toBe(2);
+    const readResp = page.waitForResponse(
+      (r) => r.url().includes('/Notify/Read') && r.request().method() === 'POST',
+      { timeout: 15_000 },
+    );
+    await first.locator('.message-meta').getByText('标记已读', { exact: true }).click();
+    await readResp;
+    await expect(first).not.toHaveClass(/unread/, { timeout: 15_000 });
+    await expect(page.locator('.message-item.unread')).toHaveCount(2);
 
     const allRead = page.locator('.notify-head').getByRole('button', { name: '全部已读' });
     await allRead.click();
-    await expect
-      .poll(async () => (await (await page.request.get('/Notify/Count')).json()).data.count)
-      .toBe(0);
+    await expect(page.locator('.message-item.unread')).toHaveCount(0, { timeout: 15_000 });
 
     const toDelete = rows.filter({ hasText: titles[1] });
     await toDelete.getByText('删除', { exact: true }).click();

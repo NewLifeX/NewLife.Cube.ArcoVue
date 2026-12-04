@@ -228,6 +228,12 @@
               </template>
             </a-dropdown>
           </template>
+          <template #empty>
+            <div class="table-empty">
+              <a-empty :description="t('common.empty')" />
+              <a-button size="small" :loading="loading" @click="refresh">{{ t('common.retry') }}</a-button>
+            </div>
+          </template>
         </a-table>
 
         <!-- 统计行（C-11：与表格同列格式与对齐） -->
@@ -1856,6 +1862,14 @@ onBeforeUnmount(() => {
 
 .page-alert {
   margin-bottom: 12px;
+}
+
+.table-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 24px 0;
 }
 
 /* 表单弹窗：宽屏三列、中屏两列、窄屏单列（D-01）；高度受限时仅内容滚动，底部操作栏固定 */

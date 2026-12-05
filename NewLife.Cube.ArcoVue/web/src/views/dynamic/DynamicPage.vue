@@ -265,7 +265,7 @@
       <a-alert v-if="formError" type="error" :title="formError" show-icon class="page-alert" />
       <a-form :model="formData" layout="vertical">
         <a-tabs v-if="groupMode === 'tabs' && groups.length > 1" type="rounded">
-          <a-tab-pane v-for="group in formGroups" :key="group.category" :title="group.category">
+          <a-tab-pane v-for="group in formGroups" :key="group.key" :title="group.category">
             <div class="form-grid">
               <div v-for="field in group.fields" :key="field.name" class="form-field" :class="{ 'form-field--wide': isWideField(field) }">
                 <a-form-item
@@ -289,7 +289,7 @@
           </a-tab-pane>
         </a-tabs>
         <template v-else>
-          <section v-for="group in formGroups" :key="group.category" class="form-section">
+          <section v-for="group in formGroups" :key="group.key" class="form-section">
             <h3 v-if="groupMode !== 'flat' && groups.length > 1" class="form-section-title">{{ group.category }}</h3>
             <div class="form-grid">
               <div v-for="field in group.fields" :key="field.name" class="form-field" :class="{ 'form-field--wide': isWideField(field) }">
@@ -605,19 +605,21 @@ const formFields = computed(() => {
 });
 
 const groups = computed(() => {
-  const map = new Map<string, DataField[]>();
+  // 未分类字段归入默认组并置首；默认组键为空串，避免与同名分类合并
+  const map = new Map<string, DataField[]>([['', []]]);
   for (const field of formFields.value) {
     if (!isFieldVisible(field, formData)) continue;
-    const category = field.category || t('基本信息');
-    if (!map.has(category)) map.set(category, []);
-    map.get(category)!.push(field);
+    const key = field.category?.trim() || '';
+    if (!map.has(key)) map.set(key, []);
+    map.get(key)!.push(field);
   }
-  return Array.from(map.entries()).map(([category, fields]) => ({ category, fields }));
+  if (!map.get('')!.length) map.delete('');
+  return Array.from(map.entries()).map(([key, fields]) => ({ key, category: key || t('基本信息'), fields }));
 });
 
 const groupMode = computed(() => preset.value?.form?.groupBy ?? 'category');
 const formGroups = computed(() =>
-  groupMode.value === 'flat' ? [{ category: '', fields: groups.value.flatMap((item) => item.fields) }] : groups.value,
+  groupMode.value === 'flat' ? [{ key: '', category: '', fields: groups.value.flatMap((item) => item.fields) }] : groups.value,
 );
 const detailColumns = computed(() => (isNarrow.value ? 1 : 2));
 

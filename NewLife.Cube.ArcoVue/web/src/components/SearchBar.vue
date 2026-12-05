@@ -11,15 +11,11 @@
           <span class="search-label-tip">?</span>
         </a-tooltip>
 
-        <!-- 关键字 -->
-        <a-input
-          v-if="controlOf(field).kind === 'keyword'"
-          :model-value="textValue(field.name)"
-          :placeholder="t('请输入关键字')"
-          allow-clear
-          class="search-keyword"
-          @update:model-value="(v: string) => setValue(field.name, v)"
-          @press-enter="emit('search')"
+        <!-- 用户等大基数关联：远程模糊选择，提交用户编号 -->
+        <UserSearchSelect
+          v-if="controlOf(field).kind === 'user'"
+          :model-value="model[field.name] as any"
+          @update:model-value="(v: any) => setValue(field.name, v)"
         />
 
         <!-- 日期区间 -->
@@ -118,6 +114,16 @@
 
       <a-form-item class="search-actions">
         <a-space>
+          <!-- 关键字是最后一个查询项：紧邻搜索按钮、无标签 -->
+          <a-input
+            v-if="keywordField"
+            :model-value="textValue(keywordName)"
+            :placeholder="t('请输入关键字')"
+            allow-clear
+            class="search-keyword"
+            @update:model-value="(v: string) => setValue(keywordName, v)"
+            @press-enter="emit('search')"
+          />
           <a-button type="primary" :loading="loading" @click="emit('search')">
             <template #icon><icon-search /></template>
             {{ t('搜索') }}
@@ -138,6 +144,7 @@ import type { AreaOption, DataField } from '@newlifex/cube';
 import { createAreaCascade, resolveWidget } from '@newlifex/cube';
 import { IconSearch } from '@arco-design/web-vue/es/icon';
 import cubeApi from '@/api';
+import UserSearchSelect from '@/components/UserSearchSelect.vue';
 import { createLovLoader, optionsFromDataSource, type LovOption } from '@/utils/lov';
 import { isKeywordField, searchPlaceholder } from '@/utils/search';
 import { t } from '@/utils/i18n';
@@ -162,7 +169,15 @@ const areaCascades = new Map<string, ReturnType<typeof createAreaCascade>>();
 // props 在 <script setup> 中需显式声明变量才能被 computed 使用
 const props = defineProps<{ fields: DataField[]; loading?: boolean }>();
 
-const visibleFields = computed(() => (expanded.value ? props.fields : props.fields.slice(0, collapseAt)));
+/** 关键字查询项（kind=keyword）：最后一个查询项，紧邻搜索按钮且无标签 */
+const keywordField = computed(() => props.fields.find((field) => isKeywordField(field)));
+const keywordName = computed(() => keywordField.value?.name ?? 'q');
+const conditionFields = computed(() => props.fields.filter((field) => !isKeywordField(field)));
+
+const visibleFields = computed(() => {
+  const fields = conditionFields.value;
+  return expanded.value ? fields : fields.slice(0, collapseAt);
+});
 
 // 页面切换后字段会变化，需为新字段加载值集/初始化地区
 watch(
@@ -178,10 +193,11 @@ watch(
 
 /** 搜索控件判定：lovCode/dataSource 优先，其次 ItemType/CLR 类型 */
 function controlOf(field: DataField): {
-  kind: 'keyword' | 'text' | 'select' | 'boolean' | 'dateRange' | 'numberRange' | 'number' | 'area';
+  kind: 'keyword' | 'user' | 'text' | 'select' | 'boolean' | 'dateRange' | 'numberRange' | 'number' | 'area';
   multiple?: boolean;
 } {
   if (isKeywordField(field)) return { kind: 'keyword' };
+  if ((field.itemType ?? '').trim().toLowerCase() === 'user') return { kind: 'user' };
   if (field.kind === 'range') {
     if (isDateField(field)) return { kind: 'dateRange' };
     return { kind: 'numberRange' };

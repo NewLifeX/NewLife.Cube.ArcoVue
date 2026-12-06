@@ -7,7 +7,7 @@
 import type { MenuItem } from '@newlifex/cube';
 
 /** 菜单元数据（后端可能省略部分可选字段） */
-type MenuNode = MenuItem & { icon?: string; newWindow?: boolean; visible?: boolean };
+type MenuNode = MenuItem & { icon?: string; newWindow?: boolean; visible?: boolean; remark?: string };
 
 /**
  * 归一化菜单地址：去掉仅表示“站点根”的前导 `~`，补前导斜杠。
@@ -152,7 +152,31 @@ export function breadcrumbOf(chain: MenuItem[]): string[] {
 }
 
 /**
+ * 菜单备注：后端 `/Cube/MenuTree` 的 `remark`，缺失或纯空白时返回空串。
+ *
+ * @param item 菜单节点
+ * @returns 去掉首尾空白后的备注
+ */
+export function menuRemark(item?: MenuItem | null): string {
+  return String((item as MenuNode | null | undefined)?.remark ?? '').trim();
+}
+
+/**
+ * 菜单显示名：先 trim `displayName`，纯空白或缺失时回退 `name`。
+ *
+ * @param item 菜单节点
+ * @returns 去除首尾空白后的显示名；两者都为空时返回空串
+ */
+export function menuTitle(item?: MenuItem | null): string {
+  const node = item as MenuNode | null | undefined;
+  const displayName = String(node?.displayName ?? '').trim();
+  return displayName || String(node?.name ?? '').trim();
+}
+
+/**
  * 查找路径对应的菜单节点链（根 → 当前）。
+ *
+ * 保持历史行为：菜单地址是当前路径的后缀即命中，供面包屑、菜单高亮等既有页面使用。
  *
  * @param menus 菜单树
  * @param path 当前路径，如 /School/Student
@@ -173,6 +197,58 @@ export function findMenuChain(menus: MenuItem[], path: string): MenuItem[] {
     return null;
   };
   return walk(menus ?? [], []) ?? [];
+}
+
+/** 页头候选菜单：记录 URL、可见性与遍历顺序 */
+interface PageMenuMatch {
+  item: MenuItem;
+  url: string;
+  visible: boolean;
+}
+
+/**
+ * 列表页头专用菜单解析，不影响 `findMenuChain` 的既有页面行为。
+ *
+ * 1. 精确 URL 优先；相同 URL 有多个节点时可见菜单优先、隐藏菜单兜底。
+ * 2. 无精确匹配时兼容旧后缀路径（如带站点前缀的路由），按 URL 最长优先，
+ *    避免 `/User` 这类短路径抢占 `/Admin/User`。
+ *
+ * @param menus 菜单树
+ * @param path 当前路由路径
+ * @returns 匹配到的菜单节点；未命中返回 undefined
+ */
+export function findPageMenu(menus: MenuItem[], path: string): MenuItem | undefined {
+  const target = normalizeMenuUrl(path).toLowerCase().replace(/\/+$/, '');
+  if (!target) return undefined;
+
+  const candidates: PageMenuMatch[] = [];
+  const walk = (items: MenuItem[]) => {
+    for (const item of items) {
+      const url = normalizeMenuUrl(item.url).toLowerCase().replace(/\/+$/, '');
+      candidates.push({ item, url, visible: (item as MenuNode).visible !== false });
+      if (item.children?.length) walk(item.children as MenuItem[]);
+    }
+  };
+  walk(menus ?? []);
+
+  /** 同组候选：可见优先，全部隐藏时再取第一个隐藏节点 */
+  const preferVisible = (list: PageMenuMatch[]) => list.find((item) => item.visible) ?? list[0];
+
+  const exact = candidates.filter((item) => item.url && item.url === target);
+  if (exact.length) return preferVisible(exact)?.item;
+
+  let best: PageMenuMatch[] = [];
+  let bestLength = -1;
+  for (const item of candidates) {
+    if (!item.url || !target.endsWith(item.url)) continue;
+    if (item.url.length > bestLength) {
+      bestLength = item.url.length;
+      best = [item];
+    } else if (item.url.length === bestLength) {
+      best.push(item);
+    }
+  }
+  return best.length ? preferVisible(best)?.item : undefined;
 }
 
 /** 叶子菜单（有 URL 的可跳转项） */

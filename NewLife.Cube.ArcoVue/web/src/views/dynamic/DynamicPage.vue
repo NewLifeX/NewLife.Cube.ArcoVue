@@ -349,6 +349,7 @@
               >
                 {{ t('下载附件') }}
               </a-link>
+              <pre v-else-if="isJsonField(field)" class="detail-json">{{ formatJsonText(rawFieldValue(detailData, field)) }}</pre>
               <span v-else class="detail-value">{{ formatFieldValue(field, rawFieldValue(detailData, field)) || '-' }}</span>
             </template>
           </a-descriptions-item>
@@ -468,10 +469,12 @@ import { registerAiFillTarget } from '@/utils/aiFormBridge';
 import { resetAiPageContext, setAiPageContext } from '@/utils/aiContext';
 import {
   formatFieldValue,
+  formatJsonText,
   isColorField,
   isFileField,
   isIconField,
   isImageField,
+  isJsonField,
   rawFieldValue,
   resolveFieldLink,
   splitMultiValue,
@@ -2022,6 +2025,21 @@ onBeforeUnmount(() => {
 }
 
 .detail-value {
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+.detail-json {
+  max-height: 320px;
+  overflow: auto;
+  margin: 0;
+  padding: 8px;
+  border: 1px solid var(--color-border-2, #e5e6eb);
+  border-radius: 4px;
+  background: var(--color-fill-1, #f7f8fa);
+  font-family: Consolas, Monaco, monospace;
+  font-size: 12px;
+  line-height: 1.5;
   white-space: pre-wrap;
   word-break: break-all;
 }

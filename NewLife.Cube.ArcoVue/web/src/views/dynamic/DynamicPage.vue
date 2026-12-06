@@ -327,30 +327,33 @@
 
     <!-- 详情弹窗 -->
     <a-modal v-if="detailVisible" v-model:visible="detailVisible" :title="t('详情')" :width="760" :footer="false">
-      <a-descriptions :column="detailColumns" bordered>
-        <a-descriptions-item v-for="field in detailFields" :key="field.name" :label="field.displayName || field.name" :span="isWideField(field) ? detailColumns : 1">
-          <a-link v-if="detailLink(field)" :href="detailLink(field)!.href" :target="detailLink(field)!.target">
-            {{ detailLink(field)!.text }}
-          </a-link>
-          <template v-else>
-            <img
-              v-if="isImageField(field) && rawFieldValue(detailData, field)"
-              :src="String(rawFieldValue(detailData, field))"
-              class="detail-image"
-              alt=""
-            />
-            <a-link
-              v-else-if="isFileField(field) && rawFieldValue(detailData, field)"
-              :href="String(rawFieldValue(detailData, field))"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              {{ t('下载附件') }}
+      <template v-for="group in detailGroups" :key="group.key">
+        <h3 v-if="detailGroups.length > 1" class="detail-group-title">{{ group.category }}</h3>
+        <a-descriptions :column="detailColumns" bordered>
+          <a-descriptions-item v-for="field in group.fields" :key="field.name" :label="field.displayName || field.name" :span="isWideField(field) ? detailColumns : 1">
+            <a-link v-if="detailLink(field)" :href="detailLink(field)!.href" :target="detailLink(field)!.target">
+              {{ detailLink(field)!.text }}
             </a-link>
-            <span v-else class="detail-value">{{ formatFieldValue(field, rawFieldValue(detailData, field)) || '-' }}</span>
-          </template>
-        </a-descriptions-item>
-      </a-descriptions>
+            <template v-else>
+              <img
+                v-if="isImageField(field) && rawFieldValue(detailData, field)"
+                :src="String(rawFieldValue(detailData, field))"
+                class="detail-image"
+                alt=""
+              />
+              <a-link
+                v-else-if="isFileField(field) && rawFieldValue(detailData, field)"
+                :href="String(rawFieldValue(detailData, field))"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                {{ t('下载附件') }}
+              </a-link>
+              <span v-else class="detail-value">{{ formatFieldValue(field, rawFieldValue(detailData, field)) || '-' }}</span>
+            </template>
+          </a-descriptions-item>
+        </a-descriptions>
+      </template>
     </a-modal>
 
     <!-- 导入结果（C-07：汇总 + 逐行失败明细） -->
@@ -604,18 +607,20 @@ const formFields = computed(() => {
   return fields.length ? fields : [...state.addFields, ...state.editFields].map((item) => item.field);
 });
 
-const groups = computed(() => {
-  // 未分类字段归入默认组并置首；默认组键为空串，避免与同名分类合并
+/** 按 Category 分组：未分类字段归入默认组并置首，默认组键为空串，避免与同名分类合并 */
+function groupByCategory(fields: DataField[], filter?: (field: DataField) => boolean) {
   const map = new Map<string, DataField[]>([['', []]]);
-  for (const field of formFields.value) {
-    if (!isFieldVisible(field, formData)) continue;
+  for (const field of fields) {
+    if (filter && !filter(field)) continue;
     const key = field.category?.trim() || '';
     if (!map.has(key)) map.set(key, []);
     map.get(key)!.push(field);
   }
   if (!map.get('')!.length) map.delete('');
-  return Array.from(map.entries()).map(([key, fields]) => ({ key, category: key || t('基本信息'), fields }));
-});
+  return Array.from(map.entries()).map(([key, groupFields]) => ({ key, category: key || t('基本信息'), fields: groupFields }));
+}
+
+const groups = computed(() => groupByCategory(formFields.value, (field) => isFieldVisible(field, formData)));
 
 const groupMode = computed(() => preset.value?.form?.groupBy ?? 'category');
 const formGroups = computed(() =>
@@ -630,6 +635,7 @@ const detailFields = computed(() => {
   const fields = state.detailFields.map((item) => item.field);
   return fields.length ? fields : allListFields.value;
 });
+const detailGroups = computed(() => groupByCategory(detailFields.value));
 
 // ── 图表 ──
 const chartList = ref<unknown[]>([]);
@@ -2018,6 +2024,18 @@ onBeforeUnmount(() => {
 .detail-value {
   white-space: pre-wrap;
   word-break: break-all;
+}
+
+.detail-group-title {
+  margin: 16px 0 8px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--color-text-3);
+}
+
+.detail-group-title:first-child {
+  margin-top: 0;
 }
 
 .detail-image {

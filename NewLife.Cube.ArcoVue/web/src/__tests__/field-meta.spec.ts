@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { DataField } from '@newlifex/cube';
 import {
+  cellWidthClassOf,
+  columnWidthClass,
   hasFieldDataSource,
   isMappedField,
   isNumericField,
   itemTypeOf,
+  readColumnMaxWidth,
   readFieldWidth,
   readMapProvider,
   readMetaKey,
@@ -77,6 +80,51 @@ describe('readMapProvider', () => {
     expect(readMapProvider(field({ mapProvider: { key: 'Id' } }))).toBeUndefined();
     expect(readMapProvider(field({ mapProvider: 'User' }))).toBeUndefined();
     expect(readMapProvider(field({}))).toBeUndefined();
+  });
+});
+
+describe('列宽上限落到单元格（SPA-21s）', () => {
+  /** admin 实测 `/api/Admin/Log/meta` 的真实区间：Action 120-220 / Remark 320-640 / TraceId 80-160 / CreateTime 90-160 */
+  const logFields: Array<[string, number, number]> = [
+    ['Action', 120, 220],
+    ['Remark', 320, 640],
+    ['TraceId', 80, 160],
+    ['CreateTime', 90, 160],
+  ];
+
+  it('读取 columnMaxWidth；未声明返回 undefined', () => {
+    expect(readColumnMaxWidth(field({ columnMaxWidth: 640 }))).toBe(640);
+    expect(readColumnMaxWidth(field({ ColumnMaxWidth: 220 }))).toBe(220);
+    expect(readColumnMaxWidth(field({}))).toBeUndefined();
+    expect(readColumnMaxWidth(field({ columnMaxWidth: 0 }))).toBeUndefined();
+  });
+
+  it('四组真实区间都能解析出上下限', () => {
+    for (const [name, min, max] of logFields) {
+      expect(resolveColumnWidthRange(field({ name, minWidth: min, columnMaxWidth: max }))).toEqual({
+        minWidth: min,
+        maxWidth: max,
+      });
+    }
+  });
+
+  it('声明上限的列产出可落到单元格的样式类名，上限值可直接读出', () => {
+    for (const [, , max] of logFields) {
+      const parsed = field({ columnMaxWidth: max });
+      // 类名带上限值，便于 CSS 按档位命中（Arco colgroup 本身不支持 max-width）
+      expect(cellWidthClassOf(parsed)).toBe(columnWidthClass(max));
+      expect(columnWidthClass(220)).toBe('cube-col-max-220');
+      expect(columnWidthClass(640)).toBe('cube-col-max-640');
+    }
+    // 未声明上限的列不加上限类，保持原样
+    expect(cellWidthClassOf(field({ minWidth: 100 }))).toBeUndefined();
+    expect(cellWidthClassOf(field({}))).toBeUndefined();
+  });
+
+  it('上限类名取整并保证为正，避免非法 CSS 值', () => {
+    expect(columnWidthClass(640.4)).toBe('cube-col-max-640');
+    expect(columnWidthClass(0)).toBe('cube-col-max-1');
+    expect(columnWidthClass(-5)).toBe('cube-col-max-1');
   });
 });
 

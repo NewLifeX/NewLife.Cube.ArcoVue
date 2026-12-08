@@ -108,6 +108,43 @@ export function readMapProvider(field: DataField): MapProviderMeta | undefined {
 }
 
 /**
+ * 列宽上限的样式类名。单元格通过该类名拿到 `max-width`，超出后省略并悬浮看全文。
+ *
+ * Arco 的 `<colgroup>` 只认 `width`/`minWidth`，没有 max 概念（见 `table-col-group.js` 的
+ * `fixedWidth`）；`table-layout: fixed` 下列宽由表格分配，仅受 `minWidth` 下界约束。
+ * 因此上限必须落到单元格上，而类名要能按上限值复用（不随字段数量膨胀）。
+ *
+ * @param maxWidth 列宽上限（px）
+ * @returns 样式类名，如 `cube-col-max-640`
+ */
+export function columnWidthClass(maxWidth: number): string {
+  return `cube-col-max-${Math.max(1, Math.round(maxWidth))}`;
+}
+
+/**
+ * 读取字段的列宽上限（未声明返回 undefined）。
+ *
+ * @param field 字段元数据
+ * @returns 正数上限或 undefined
+ */
+export function readColumnMaxWidth(field: DataField): number | undefined {
+  return readFieldWidth(field, 'columnMaxWidth');
+}
+
+/**
+ * 字段在表格里应附加的宽度样式类名（SPA-21s）。
+ *
+ * 声明了 `columnMaxWidth` 的列以该类名给单元格加上限；未声明返回 undefined，列保持原样。
+ *
+ * @param field 列字段元数据
+ * @returns 样式类名，如 `cube-col-max-640`；未声明上限时返回 undefined
+ */
+export function cellWidthClassOf(field: DataField): string | undefined {
+  const max = readColumnMaxWidth(field);
+  return max === undefined ? undefined : columnWidthClass(max);
+}
+
+/**
  * 字段是否有本地数据源（枚举字典 / 小关联表）。
  *
  * @param field 字段元数据

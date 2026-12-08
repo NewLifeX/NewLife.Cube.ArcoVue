@@ -22,8 +22,6 @@ export interface PermissionMenuNode {
   flags?: Array<{ value: number; name: string }>;
   /** 当前角色已授权的位掩码 */
   granted?: number;
-  /** 受限模式下「自己拥有」的位掩码（后端可下发 own / owned / maxGrant 任一字段） */
-  own?: number;
   children?: PermissionMenuNode[];
 }
 
@@ -46,24 +44,30 @@ export function flattenMenus(nodes: PermissionMenuNode[] | null | undefined): Pe
 /**
  * 节点可授予的位掩码。
  *
- * 受限模式只允许操作 `own` 位；`own` 缺省时（后端未下发）退化为「当前已授权位」，
- * 避免把整个菜单锁死成不可改。
+ * 受限模式（租户管理员）下，后端 `PermissionTree` 已经把自己**没有**的权限位从 `flags` 里过滤掉了，
+ * 所以 `flags` 本身就是「当前用户拥有的位集合」，直接可用。
+ *
+ * 实测（主仓后端）：节点只有 `id/name/displayName/flags/granted/children`，**不存在 `own`/`owned`**；
+ * 若此时回退到 `granted`（= 目标角色当前持有的位）再与之取交集，会得到 `granted ∩ 自己拥有的位`，
+ * 导致「全部权限」变成空操作（只能授出角色已有的位），且自己拥有但角色还没有的位被灰掉。
+ * 因此受限模式直接 `return available;`，不再回退到 `own`，也不再与 `granted` 求交。
  *
  * @param node 菜单节点
- * @param restricted 是否受限
+ * @param restricted 是否受限（受限时后端已把 flags 过滤为当前用户拥有的位，故此处两模式同值）
  * @returns 可授予位掩码
  */
 export function grantableMask(node: PermissionMenuNode, restricted: boolean): number {
+  void restricted;
   const available = (node.flags ?? []).reduce((sum, flag) => sum | Number(flag.value ?? 0), 0);
-  if (!restricted) return available;
-
-  const own = Number(node.own ?? 0);
-  const base = own > 0 ? own : Number(node.granted ?? 0);
-  return base & available;
+  // 非受限模式全部位可授；受限模式可授的正是后端过滤后的 flags
+  return available;
 }
 
 /**
  * 某个权限位在受限模式下是否可改。
+ *
+ * 受限模式下后端已把 `flags` 过滤成「自己拥有的位」：在 flags 内的位**可以**授出（哪怕目标角色当前
+ * 还没有），flags 之外的位不可改。非受限模式一律可改。
  *
  * @param node 菜单节点
  * @param flag 权限位
@@ -78,6 +82,9 @@ export function canToggleFlag(node: PermissionMenuNode, flag: number, restricted
 /**
  * 计算批量操作后的授权位。
  *
+ * 受限模式下 `flags` 已是「自己拥有的位」，但 `granted` 里可能还留有旧的、自己现在已无权的位；
+ * 这些位既不在 `flags` 内、也不可操作，必须原样保留，否则一次批量操作会顺带越权撤销。
+ *
  * @param node 菜单节点
  * @param kind 批量操作类型
  * @param restricted 是否受限
@@ -86,25 +93,23 @@ export function canToggleFlag(node: PermissionMenuNode, flag: number, restricted
 export function bulkMask(node: PermissionMenuNode, kind: PermissionBulkKind, restricted: boolean): number {
   const grantable = grantableMask(node, restricted);
   const current = Number(node.granted ?? 0);
+  // 受限模式下不可改的位（flags 之外）原样保留
+  const locked = restricted ? current & ~grantable : 0;
+  // 本次可改动的部分：非受限模式从零重算，受限模式只在可授位范围内调整
+  const editable = restricted ? current & grantable : current;
 
   switch (kind) {
     case 'all':
-      return current | grantable;
+      return locked | editable | grantable;
     case 'read': {
       const readable = (node.flags ?? []).some((flag) => Number(flag.value) === READ_FLAG);
       // 不支持查看位的菜单保持原样，避免「只读」把整块菜单清零
       if (!readable) return current;
-      const keep = grantable & READ_FLAG;
-      // 受限模式下不可改的位原样保留，避免越权顺带撤销
-      const locked = restricted ? current & ~grantable : 0;
-      return keep | locked;
+      return locked | (editable & READ_FLAG);
     }
     case 'none':
-    default: {
-      // 受限模式下不可改的位原样保留
-      const locked = restricted ? current & ~grantable : 0;
+    default:
       return locked;
-    }
   }
 }
 

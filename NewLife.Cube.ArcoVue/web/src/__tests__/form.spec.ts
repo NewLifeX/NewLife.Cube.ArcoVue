@@ -95,6 +95,24 @@ describe('校验', () => {
     expect(validateFields([hidden], {})).toEqual([]);
   });
 
+  it('Cron 字段（itemType=cron）提交前校验段数与取值范围', () => {
+    const cron = field({ name: 'Cron', displayName: 'Cron', itemType: 'cron' });
+
+    // 合法表达式放行
+    expect(validateFields([cron], { Cron: '0 0 9 ? * MON-FRI' })).toEqual([]);
+    // 空值交给必填校验，这里不报错
+    expect(validateFields([cron], { Cron: '' })).toEqual([]);
+
+    // 段数不足
+    const short = validateFields([cron], { Cron: '0 0 9 * *' });
+    expect(short.map((item) => item.field)).toEqual(['Cron']);
+
+    // 越界（秒 99）
+    const outOfRange = validateFields([cron], { Cron: '99 0 9 * * *' });
+    expect(outOfRange.map((item) => item.field)).toEqual(['Cron']);
+    expect(outOfRange[0].message.length).toBeGreaterThan(0);
+  });
+
   it('isBlank 覆盖空数组与空白串', () => {
     expect(isBlank([])).toBe(true);
     expect(isBlank('  ')).toBe(true);

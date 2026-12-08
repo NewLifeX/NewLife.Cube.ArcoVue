@@ -7,6 +7,7 @@ import {
   joinCron,
   normalizeCronWeek,
   splitCron,
+  validateCron,
 } from '@/utils/cron';
 
 describe('Cron 表达式（SPA-34r）', () => {
@@ -45,5 +46,40 @@ describe('Cron 表达式（SPA-34r）', () => {
     expect(whole).toContain('周一');
     // 不完整表达式不产出预览
     expect(describeCron('0 0 9')).toBe('');
+  });
+
+  it('提交前校验：段数不足会被拒绝', () => {
+    expect(validateCron('0 0 9 * *')).toEqual({ code: 'segments', detail: '5' });
+    // `?` 占位也算一段
+    expect(validateCron('0 0 9 ? * MON')).toBeUndefined();
+  });
+
+  it('提交前校验：取值越界会被拒绝（秒 99 / 月 13）', () => {
+    const badSecond = validateCron('99 0 9 * * *');
+    expect(badSecond?.code).toBe('range');
+    expect(badSecond?.detail).toContain('秒');
+    expect(badSecond?.detail).toContain('99');
+
+    const badMonth = validateCron('0 0 9 * 13 *');
+    expect(badMonth?.code).toBe('range');
+    expect(badMonth?.detail).toContain('13');
+
+    // 星期超过 6
+    expect(validateCron('0 0 9 ? * 9')?.code).toBe('range');
+    // 小时 24
+    expect(validateCron('0 0 24 * * *')?.code).toBe('range');
+  });
+
+  it('提交前校验：合法写法全部放行，空值交给必填', () => {
+    expect(validateCron('* * * * * *')).toBeUndefined();
+    expect(validateCron('0 */5 * * * *')).toBeUndefined();
+    expect(validateCron('0 0 9 ? * 1-5')).toBeUndefined();
+    expect(validateCron('0 0 9 ? * MON-FRI')).toBeUndefined();
+    // 秒 分 时 日 月 周：第 2 段用枚举、日/月用区间
+    expect(validateCron('0 0,12 9 1-31 1-12 *')).toBeUndefined();
+    // 空值不在这里报错
+    expect(validateCron('')).toBeUndefined();
+    expect(validateCron(null)).toBeUndefined();
+    expect(validateCron('   ')).toBeUndefined();
   });
 });

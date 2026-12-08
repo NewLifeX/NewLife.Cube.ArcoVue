@@ -162,6 +162,69 @@ export function describeCronSegment(segment: CronSegment, value: string): string
 }
 
 /**
+ * 六段各自的数值边界（与 CRON_RANGES 一致）。
+ *
+ * 星期段额外允许 `?`（不限）；日/月/周也允许 `?`——Quartz 风格里日与周互斥占位。
+ */
+const CRON_BOUNDS: Record<CronSegment, { min: number; max: number }> = {
+  second: { min: 0, max: 59 },
+  minute: { min: 0, max: 59 },
+  hour: { min: 0, max: 23 },
+  day: { min: 1, max: 31 },
+  month: { min: 1, max: 12 },
+  week: { min: 0, max: 6 },
+};
+
+/**
+ * 单个段内数值是否越界（`*`、`?`、步进写法本身合法；区间/枚举逐项校验）。
+ *
+ * @param segment 段名
+ * @param value 段值
+ * @returns 越界时返回出错片段；合法返回 undefined
+ */
+function outOfRange(segment: CronSegment, value: string): string | undefined {
+  const bounds = CRON_BOUNDS[segment];
+  const text = value.trim();
+  if (!text || text === '*' || isAnyMarker(text)) return undefined;
+  // 纯步进（*/5）：步长只需为正
+  if (/^\*\/\d+$/.test(text)) return Number(text.slice(2)) > 0 ? undefined : text;
+
+  // 区间（1-5）与枚举（1,3,5-6）逐个数字校验
+  for (const token of text.split(',')) {
+    for (const part of token.split('-')) {
+      const piece = part.trim();
+      if (!piece) return token;
+      const num = Number(piece);
+      if (!Number.isInteger(num) || num < bounds.min || num > bounds.max) return token;
+    }
+  }
+  return undefined;
+}
+
+/**
+ * 校验 Cron 表达式（SPA-34r 提交前阻断）。
+ *
+ * 空值视为「未填写」，交由必填校验处理；非空时要求恰好 6 段且每段取值在合法范围内，
+ * 避免秒=99、月=13 这类非法值直接提交，最后只得到泛化的「保存失败」。
+ *
+ * @param expression Cron 表达式
+ * @returns 错误码：`segments` 段数不是 6 / `range` 有段越界；空值与合法表达式返回 undefined
+ */
+export function validateCron(expression?: string | null): { code: 'segments' | 'range'; detail: string } | undefined {
+  const parts = splitCron(normalizeCronWeek(expression));
+  // 空值交给必填校验，这里不重复报「段数不足」
+  if (!parts.length) return undefined;
+  if (parts.length !== 6) return { code: 'segments', detail: String(parts.length) };
+
+  for (let index = 0; index < parts.length; index++) {
+    const segment = CRON_SEGMENTS[index];
+    const bad = outOfRange(segment, parts[index]);
+    if (bad !== undefined) return { code: 'range', detail: t('cron.seg.' + segment) + ':' + bad };
+  }
+  return undefined;
+}
+
+/**
  * 整个表达式的「人话预览」。
  *
  * @param expression Cron 表达式

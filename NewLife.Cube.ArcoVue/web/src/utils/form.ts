@@ -6,7 +6,7 @@
  */
 import type { DataField, FieldError } from '@newlifex/cube';
 import { resolveModelKey, resolveWidget } from '@newlifex/cube';
-import { normalizeCronWeek } from '@/utils/cron';
+import { normalizeCronWeek, validateCron } from '@/utils/cron';
 import { t } from '@/utils/i18n';
 
 /** 数值类型名（小写） */
@@ -184,6 +184,16 @@ export function validateFields(fields: DataField[], model: Record<string, unknow
         JSON.parse(String(value));
       } catch {
         errors.push({ field: field.name, message: t('{0}必须是合法 JSON', label) });
+      }
+      continue;
+    }
+    // Cron 字段（SPA-34r）：段数不足或取值越界必须在提交前拦住，否则后端只回泛化的「保存失败」
+    if (String(field.itemType ?? '').trim().toLowerCase() === 'cron') {
+      const invalid = validateCron(String(value));
+      if (invalid?.code === 'segments') {
+        errors.push({ field: field.name, message: t('cron.incomplete') });
+      } else if (invalid?.code === 'range') {
+        errors.push({ field: field.name, message: t('cron.outOfRange', label, invalid.detail) });
       }
     }
   }

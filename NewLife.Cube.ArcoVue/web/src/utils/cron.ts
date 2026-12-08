@@ -21,7 +21,8 @@ export const CRON_RANGES: Record<CronSegment, string> = {
   hour: '0-23',
   day: '1-31',
   month: '1-12',
-  week: '0-6',
+  // 后端把 7 也当周日（等价 0），提示里一并给出
+  week: '0-7',
 };
 
 /** 星期英文缩写 → 数字（0=周日） */
@@ -165,6 +166,8 @@ export function describeCronSegment(segment: CronSegment, value: string): string
  * 六段各自的数值边界（与 CRON_RANGES 一致）。
  *
  * 星期段额外允许 `?`（不限）；日/月/周也允许 `?`——Quartz 风格里日与周互斥占位。
+ * 星期段上界取 7：后端把 **数字 7 也视为周日**（等价 0），`5-7`、`1-7` 这类区间右端点合法。
+ * 若按 0-6 校验就会把后端本可解析的表达式判成非法。
  */
 const CRON_BOUNDS: Record<CronSegment, { min: number; max: number }> = {
   second: { min: 0, max: 59 },
@@ -172,7 +175,7 @@ const CRON_BOUNDS: Record<CronSegment, { min: number; max: number }> = {
   hour: { min: 0, max: 23 },
   day: { min: 1, max: 31 },
   month: { min: 1, max: 12 },
-  week: { min: 0, max: 6 },
+  week: { min: 0, max: 7 },
 };
 
 /**

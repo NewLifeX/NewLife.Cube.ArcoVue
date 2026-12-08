@@ -48,6 +48,29 @@ describe('Cron 表达式（SPA-34r）', () => {
     expect(describeCron('0 0 9')).toBe('');
   });
 
+  it('归一不产出倒序区间：数字 7（周日）不参与替换', () => {
+    // 后端用 7 表示周日，`a-7` 若把 7 改成 0 会得到 `a-0` 这种倒序区间，必须原样保留
+    const cases = ['0 0 9 ? * 5-7', '0 0 9 ? * 1-7', '0 0 9 ? * 7', '0 0 9 ? * MON-FRI', '0 0 9 ? * 1,7'];
+    for (const input of cases) {
+      const output = normalizeCronWeek(input);
+      // 数字写法完全不动
+      if (!/[A-Za-z]/.test(input.replace(/^0 0 9 \? \* /, ''))) {
+        expect(output).toBe(input);
+      }
+      // 任何区间都不能是 a-b 且 a > b
+      const week = output.split(' ')[5];
+      for (const token of week.split(',')) {
+        const match = /^(\d+)-(\d+)$/.exec(token);
+        if (match) expect(Number(match[1])).toBeLessThanOrEqual(Number(match[2]));
+      }
+      // 归一早于校验，二者结果必须一致（不把合法表达式判成非法）
+      expect(validateCron(input)).toBeUndefined();
+    }
+    // 字母区间照常归一为数字区间，且仍是正序
+    expect(normalizeCronWeek('0 0 9 ? * MON-FRI')).toBe('0 0 9 ? * 1-5');
+    expect(validateCron('0 0 9 ? * 5-7')).toBeUndefined();
+  });
+
   it('提交前校验：段数不足会被拒绝', () => {
     expect(validateCron('0 0 9 * *')).toEqual({ code: 'segments', detail: '5' });
     // `?` 占位也算一段
@@ -64,7 +87,7 @@ describe('Cron 表达式（SPA-34r）', () => {
     expect(badMonth?.code).toBe('range');
     expect(badMonth?.detail).toContain('13');
 
-    // 星期超过 6
+    // 星期超过 7（后端 0-7，7 等价 0）
     expect(validateCron('0 0 9 ? * 9')?.code).toBe('range');
     // 小时 24
     expect(validateCron('0 0 24 * * *')?.code).toBe('range');
@@ -77,6 +100,9 @@ describe('Cron 表达式（SPA-34r）', () => {
     expect(validateCron('0 0 9 ? * MON-FRI')).toBeUndefined();
     // 秒 分 时 日 月 周：第 2 段用枚举、日/月用区间
     expect(validateCron('0 0,12 9 1-31 1-12 *')).toBeUndefined();
+    // 数字 7 = 周日，区间右端点为 7 合法
+    expect(validateCron('0 0 9 ? * 5-7')).toBeUndefined();
+    expect(validateCron('0 0 9 ? * 1,7')).toBeUndefined();
     // 空值不在这里报错
     expect(validateCron('')).toBeUndefined();
     expect(validateCron(null)).toBeUndefined();

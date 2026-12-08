@@ -75,16 +75,16 @@
           </template>
         </a-alert>
 
-        <!-- 图表视图 -->
+        <!-- 图表视图（SPA-30r）：含地图系列时先注册离线 GeoJSON，加载期间给出提示 -->
         <a-card v-if="viewMode === 'chart'" class="chart-card">
           <div v-if="chartList.length">
+            <a-alert v-if="chartMapLoading" type="info" show-icon :title="t('chart.mapLoading')" class="page-alert" />
             <div
               v-for="(_, idx) in chartList"
               :key="idx"
               :ref="(el: any) => setChartRef(el as HTMLElement, idx)"
               class="chart-item"
-            />
-          </div>
+            />          </div>
           <a-empty v-else :description="t('暂无图表')" />
         </a-card>
 
@@ -114,7 +114,8 @@
                 {{ t('删除全部') }}
               </a-button>
             </a-tooltip>
-            <a-button @click="toggleView">
+            <!-- SPA-30r：挂载时探测 /charts，无数据不显示图表入口，避免每个列表多一个空按钮 -->
+            <a-button v-if="chartAvailable" @click="toggleView">
               {{ viewMode === 'table' ? t('图表') : t('表格') }}
             </a-button>
             <ColumnSetting
@@ -188,6 +189,7 @@
         <a-table
           v-show="viewMode === 'table'"
           :columns="columns"
+          class="data-table"
           :data="tableData"
           :loading="loading"
           :scroll="{ x: tableScrollX }"
@@ -206,8 +208,15 @@
           @page-size-change="onPageSizeChange"
           @row-dblclick="onRowDblclick"
         >
-          <template v-for="field in displayFields" :key="field.name" #[field.name]="{ record }">
-            <CellValue :value="cellRender({ dataIndex: field.name }, record)" />
+          <template v-for="field in layoutFields" :key="field.name" #[field.name]="{ record }">
+            <!-- 审计页面：结论列用色标突出成功/失败，其余列按原渲染器 -->
+            <span
+              v-if="isAuditPage && isOutcomeField({ name: field.name })"
+              :class="['audit-outcome', cellClassOf({ dataIndex: field.name }, record)]"
+            >
+              <CellValue :value="cellRender({ dataIndex: field.name }, record)" />
+            </span>
+            <CellValue v-else :value="cellRender({ dataIndex: field.name }, record)" />
           </template>
           <template #operations="{ record }">
             <a-space v-if="!isNarrow" :size="2">
@@ -474,6 +483,7 @@ import FieldInput from '@/components/FieldInput.vue';
 import SearchBar from '@/components/SearchBar.vue';
 import { registerAiFillTarget } from '@/utils/aiFormBridge';
 import { resetAiPageContext, setAiPageContext } from '@/utils/aiContext';
+import { CHINA_MAP_NAME, hasMapSeries, loadChinaGeoJson, normalizeMapOption } from '@/utils/chinaMap';
 import {
   formatFieldValue,
   formatJsonText,
@@ -498,10 +508,12 @@ import { resolveIconComponent } from '@/utils/icons';
 import { t } from '@/utils/i18n';
 import { languageHeaders } from '@/utils/language';
 import { findPageMenu, menuRemark, menuTitle } from '@/utils/menu';
+import { decorateAuditColumns, isAuditPath, isOutcomeField, orderAuditFields } from '@/utils/auditLayout';
+import { resolveColumnWidthRange } from '@/utils/fieldMeta';
 import { findModelKey, readRowId } from '@/utils/modelField';
 import { applyColumnPrefs, loadColumnPrefs, saveColumnPrefs, type ColumnPrefs } from '@/utils/prefs';
 import { getFieldRenderer, getPageRenderer, getToolbarRenderer } from '@/utils/renderers';
-import { buildSearchParams, businessSearchParams, describeSearchParams } from '@/utils/search';
+import { buildSearchParams, businessSearchParams, describeSearchParams, isSearchableField } from '@/utils/search';
 import { tenantHeaders } from '@/utils/tenant';
 import {
   createScopedActionSnapshot,
@@ -619,7 +631,8 @@ function syncNarrow() {
 
 // ── 搜索 ──
 const searchForm = reactive<Record<string, unknown>>({});
-const searchFields = computed(() => state.searchFields.map((item) => item.field));
+/** 搜索字段：剔除按约定不渲染的项（无数据源无映射的纯数值列），避免搜索区出现空壳条件（SPA-20r） */
+const searchFields = computed(() => state.searchFields.map((item) => item.field).filter((field) => isSearchableField(field)));
 const showSearch = computed(() => state.pageSetting?.enableNavbar !== false);
 
 // ── 表单 ──
@@ -674,6 +687,11 @@ const detailGroups = computed(() => groupByCategory(detailFields.value));
 const chartList = ref<unknown[]>([]);
 const chartInstances = ref<any[]>([]);
 let chartTimer: ReturnType<typeof setTimeout> | null = null;
+/** 是否渲染地图（含 map 系列时先注册离线 GeoJSON，加载期间显示提示而不是空白） */
+const chartMapReady = ref(false);
+const chartMapLoading = ref(false);
+/** 本次列表页是否存在可展示的图表数据（SPA-30r） */
+const chartAvailable = computed(() => chartList.value.length > 0);
 
 // ── 权限 / 工具栏可见性 ──
 const isReadOnly = computed(() => state.pageSetting?.isReadOnly === true);
@@ -791,7 +809,7 @@ function isWideField(field: DataField): boolean {
   const itemType = (field.itemType ?? '').toLowerCase();
   const widget = field.typeName ?? '';
   return (
-    ['textarea', 'html', 'markdown', 'json', 'richtext', 'code'].includes(itemType) ||
+    ['textarea', 'html', 'markdown', 'json', 'richtext', 'code', 'cron'].includes(itemType) ||
     (widget === 'String' && (field.length ?? 0) >= 300)
   );
 }
@@ -838,18 +856,32 @@ function onColumnPrefsChange(prefs: ColumnPrefs) {
   saveColumnPrefs(typePath.value, prefs);
 }
 
+/**
+ * 审计类页面（SPA-66r）：日志页不做千篇一律的增删改查，按审计场景排版。
+ *
+ * 影响三处：列顺序（时间→结论→其余→详情）、结论列定宽居中加色标、
+ * 详情列沿用后端声明的宽度区间（未声明时给足最小宽度）。
+ */
+const isAuditPage = computed(() => isAuditPath(typePath.value));
+
+/** 审计页面的列字段顺序与普通页面不同 */
+const layoutFields = computed(() => (isAuditPage.value ? orderAuditFields(displayFields.value) : displayFields.value));
+
 // ── 表格列 ──
 const columns = computed(() => {
-  const list = displayFields.value.map((field) => ({
+  const list = layoutFields.value.map((field) => ({
     title: field.header || field.displayName || field.name,
     dataIndex: field.name,
     // Arco 通过 column.slotName 匹配表格插槽，单元格内容在模板中以动态插槽渲染
     slotName: field.name,
     // 列宽至少 100，避免“编号”这类两字标题被排序图标挤成“编...”
-    width: withMinColumnWidth(field),
-    align: resolveColumnAlign(field),
+    width: columnWidthOf(field),
+    // SPA-21s：声明了最小/最大宽度的列改走自适应（不设固定 width），内容在区间内撑开
+    minWidth: columnWidthRangeOf(field)?.minWidth,
+    // 超出上限省略并悬浮看全文；未声明区间的列保持原样（整格省略 + 悬浮）
     ellipsis: true,
     tooltip: true,
+    align: resolveColumnAlign(field),
     sortable: { sortDirections: ['ascend', 'descend'] as ('ascend' | 'descend')[], sorter: true },
     fixed: field.fixed,
     className: field.class,
@@ -866,7 +898,8 @@ const columns = computed(() => {
     fixed: 'right',
     className: undefined,
   } as any);
-  return list;
+  // 审计页面：结论列定宽居中 + 色标，详情列抬高最小宽度（超出上限仍整格省略并悬浮看全文）
+  return isAuditPage.value ? decorateAuditColumns(list) : list;
 });
 
 /** 列宽兜底为 100，未指定宽度的列保持自动 */
@@ -875,8 +908,56 @@ function withMinColumnWidth(field: DataField): number | undefined {
   return width == null ? undefined : Math.max(width, 100);
 }
 
+/**
+ * 列的宽度区间（SPA-21s）。
+ *
+ * @param field 列字段元数据
+ * @returns 声明了 minWidth / columnMaxWidth 时的区间；未声明返回 null
+ */
+function columnWidthRangeOf(field: DataField): { minWidth: number; maxWidth: number } | null {
+  return resolveColumnWidthRange(field, 100);
+}
+
+/**
+ * 列宽取值为 Arco 表格的 width。
+ *
+ * 声明区间的列不设固定宽，交给 minWidth 自适应；未声明的列沿用原有定宽规则。
+ *
+ * @param field 列字段元数据
+ * @returns 固定列宽；自适应列返回 undefined
+ */
+function columnWidthOf(field: DataField): number | undefined {
+  if (columnWidthRangeOf(field)) return undefined;
+  return withMinColumnWidth(field);
+}
+
+/** 单元格样式：审计页面的结论列按值着色（成功绿 / 失败红），优先使用后端 GetClass 下发的色标 */
+function cellClassOf(column: { dataIndex?: string }, record: Record<string, unknown>): string {
+  if (!isAuditPage.value || !isOutcomeField({ name: String(column.dataIndex ?? '') })) return '';
+  const name = String(column.dataIndex ?? '');
+  const field = allListFields.value.find((item) => item.name === name);
+  // 后端日志页用 GetClass 标出 success/danger，与 MVC 同口径；没有时按取值推断
+  const declared = typeof field?.class === 'string' ? field.class.trim() : '';
+  const tones = { success: 'cell-audit-success', warning: 'cell-audit-warning', danger: 'cell-audit-danger', info: 'cell-audit-info' } as Record<string, string>;
+  if (declared && tones[declared]) return tones[declared];
+
+  const key = findModelKey(record, name);
+  const tone = toneOf(
+    { name, dataSource: field?.dataSource } as DataField,
+    key === undefined ? undefined : record[key],
+  );
+  return tone ? `cell-audit-${tone}` : '';
+}
+
 const tableScrollX = computed(() =>
-  columns.value.reduce((sum, col) => sum + (typeof col.width === 'number' ? col.width : 140), 0),
+  columns.value.reduce((sum, col) => {
+    if (typeof col.width === 'number') return sum + col.width;
+    // 自适应列的横向占位按上限估算，保证横向滚动条与实际内容匹配
+    const field = allListFields.value.find((item) => item.name === col.dataIndex);
+    const range = field ? columnWidthRangeOf(field) : null;
+    if (range) return sum + range.maxWidth;
+    return sum + (typeof col.minWidth === 'number' ? col.minWidth : 140);
+  }, 0),
 );
 
 const rowKey = computed(() => {
@@ -1115,11 +1196,42 @@ async function loadData() {
   }
 }
 
+/** 图表配置是否含地图系列（含 map 时才注册离线 GeoJSON） */
+function chartHasMapSeries(): boolean {
+  return chartList.value.some((item) => {
+    const option = (item as { option?: unknown } | undefined)?.option ?? item;
+    return hasMapSeries(option);
+  });
+}
+
+/**
+ * 注册离线中国地图（SPA-30r）。
+ *
+ * GeoJSON 随包发布，首次出现地图系列时才异步加载；不做任何在线地图请求。
+ */
+async function ensureChinaMap(): Promise<void> {
+  if (chartMapReady.value || !chartHasMapSeries()) return;
+  chartMapLoading.value = true;
+  try {
+    const geo = await loadChinaGeoJson();
+    echarts.registerMap(CHINA_MAP_NAME, geo as Parameters<typeof echarts.registerMap>[1]);
+    chartMapReady.value = true;
+  } catch {
+    // 离线数据缺失时保持提示状态，不抛错影响其它图表
+    chartMapReady.value = false;
+  } finally {
+    chartMapLoading.value = false;
+  }
+}
+
 async function loadChartData() {
   const snapshot = tenantScope.snapshot();
   try {
     const list = normalizeChartList(await logic.loadChart(typePath.value));
-    if (tenantScope.isCurrent(snapshot)) chartList.value = list;
+    if (!tenantScope.isCurrent(snapshot)) return;
+    chartList.value = list;
+    // 探测到数据后按需预注册地图，切换视图时不等待
+    if (list.length) void ensureChinaMap();
   } catch {
     if (tenantScope.isCurrent(snapshot)) chartList.value = [];
   }
@@ -1225,8 +1337,9 @@ function setChartRef(el: HTMLElement | null, idx: number) {
   chartTimer = setTimeout(() => {
     if (chartInstances.value[idx]) chartInstances.value[idx].dispose();
     const instance = markRaw(echarts.init(el));
-    const option = chartList.value[idx] as { option?: unknown } | undefined;
-    instance.setOption((option?.option ?? option ?? {}) as any);
+    const item = chartList.value[idx] as { option?: unknown } | undefined;
+    // 地图系列先做省名简称归一，否则 GeoJSON 的简称与数据的全称对不上，整张图没有颜色
+    instance.setOption(normalizeMapOption((item?.option ?? item ?? {}) as Record<string, unknown>) as any);
     chartInstances.value[idx] = instance;
     chartTimer = null;
   }, 0);
@@ -1235,6 +1348,20 @@ function setChartRef(el: HTMLElement | null, idx: number) {
 function onChartResize() {
   for (const instance of chartInstances.value) instance?.resize();
 }
+
+/**
+ * 地图底图注册完成或视图切到图表后重绘一次。
+ *
+ * Arco 的 itemRef 在列表数据变化后可能拿到同一个 DOM，直接 init 会复用旧实例，
+ * 这里统一 dispose 重建，保证地图与普通图表都能拿到最新 option。
+ */
+function redrawCharts() {
+  if (viewMode.value !== 'chart') return;
+  for (const instance of chartInstances.value) instance?.dispose();
+  chartInstances.value = [];
+}
+
+watch(chartMapReady, () => redrawCharts());
 
 // ── 选择 ──
 function onSelect(keys: (string | number)[]) {
@@ -1284,10 +1411,32 @@ function formatDateTimeValue(value: unknown, withTime: boolean): string {
   return withTime ? `${date} ${match[4] ?? '00'}:${match[5] ?? '00'}:${match[6] ?? '00'}` : date;
 }
 
+/**
+ * 新增表单按查询参数预填（SPA-63r）。
+ *
+ * 典型场景：从租户列表「成员管理」进入租户关系新增，地址带 `?tenantId=…`，
+ * 关联键应自动填好，避免用户手抄编号。只填表单里真实存在的字段，且不覆盖已有值。
+ *
+ * @param fields 新增字段元数据
+ */
+function applyQueryDefaults(fields: DataField[]) {
+  const query = route.query ?? {};
+  for (const field of fields) {
+    const key = field.mapField || field.name;
+    const raw = (query as Record<string, unknown>)[key] ?? (query as Record<string, unknown>)[field.name];
+    if (raw === undefined || raw === null || raw === '') continue;
+    const value = Array.isArray(raw) ? raw.join(',') : String(raw);
+    const modelKey = formKeyOf(field, formData);
+    if (formData[modelKey] !== undefined && formData[modelKey] !== null && formData[modelKey] !== '') continue;
+    formData[modelKey] = toFormValue(field, value);
+  }
+}
+
 function openAdd() {
   if (!scopedActionsReady.value) return;
   isEdit.value = false;
   clearForm();
+  applyQueryDefaults(formFields.value);
   formVisible.value = true;
   setAiPageContext({ page: 'form', mode: 'add', id: 0, query: currentQuery() });
 }
@@ -2164,6 +2313,7 @@ watch(
       statData.value = null;
       pagination.total = 0;
       chartList.value = [];
+      chartMapReady.value = false;
       viewMode.value = 'table';
       resetAiPageContext();
       void loadMeta();
@@ -2570,6 +2720,24 @@ onBeforeUnmount(() => {
   color: var(--color-text-2);
   font-size: 13px;
   font-weight: 600;
+}
+
+/* 审计页面（SPA-66r）：结论列色标 + 详情列给足宽度，按审计场景而非普通 CRUD 排版 */
+.audit-outcome {
+  display: inline-block;
+  font-weight: 600;
+}
+.cell-audit-success {
+  color: rgb(var(--success-6));
+}
+.cell-audit-warning {
+  color: rgb(var(--warning-6));
+}
+.cell-audit-danger {
+  color: rgb(var(--danger-6));
+}
+.cell-audit-info {
+  color: rgb(var(--primary-6));
 }
 
 /* 行底色（C-03）：由 props.rowColor 声明的字段值决定 */

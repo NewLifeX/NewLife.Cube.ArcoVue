@@ -31,6 +31,14 @@
     />
   </div>
 
+  <!-- Cron 表达式（SPA-34r）：itemType=cron 用六段编辑器，不用纯文本框 -->
+  <CronEditor
+    v-else-if="isCronField"
+    :model-value="value == null ? '' : String(value)"
+    :disabled="disabled"
+    @update:model-value="(v: string) => emit('update:value', v)"
+  />
+
   <a-switch
     v-else-if="widget === 'switch'"
     :model-value="!!value"
@@ -170,11 +178,13 @@ import {
   timeSpanUnitOfDescription,
 } from '@newlifex/cube';
 import cubeApi from '@/api';
+import CronEditor from '@/components/CronEditor.vue';
 import IconSelect from '@/components/IconSelect.vue';
 import JsonField from '@/components/JsonField.vue';
 import LovSelect from '@/components/LovSelect.vue';
 import RichTextField from '@/components/RichTextField.vue';
 import UploadField from '@/components/UploadField.vue';
+import { itemTypeOf } from '@/utils/fieldMeta';
 import { t } from '@/utils/i18n';
 
 const props = defineProps<{
@@ -198,6 +208,9 @@ const widget = computed(() => mapping.value.widget);
 const label = computed(() => props.field.displayName || props.field.name);
 
 const isLovWidget = computed(() => ['select', 'lov', 'lovMulti', 'mapSelect'].includes(widget.value));
+
+/** 后端把 Cron 字段标记为 itemType=cron（共享包控件推断尚未覆盖该类型） */
+const isCronField = computed(() => itemTypeOf(props.field) === 'cron');
 
 /** 输入框原生类型：邮箱/电话/网址用浏览器校验，其余文本 */
 const inputType = computed(() => {

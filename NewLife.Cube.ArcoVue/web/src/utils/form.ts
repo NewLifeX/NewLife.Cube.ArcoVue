@@ -6,6 +6,7 @@
  */
 import type { DataField, FieldError } from '@newlifex/cube';
 import { resolveModelKey, resolveWidget } from '@newlifex/cube';
+import { normalizeCronWeek } from '@/utils/cron';
 import { t } from '@/utils/i18n';
 
 /** 数值类型名（小写） */
@@ -66,6 +67,11 @@ export function normalizeFieldValue(field: DataField, value: unknown): unknown {
   if (value === undefined || value === null) return value;
   if (typeof value === 'string' && value.trim() === '') return '';
   if (Array.isArray(value)) return value.map(String).join(',');
+
+  // Cron 字段（SPA-34r）：提交前把星期英文缩写归一为数字，避免解析器不认 MON
+  if (String(field.itemType ?? '').trim().toLowerCase() === 'cron') {
+   return normalizeCronWeek(typeof value === 'string' ? value : String(value));
+  }
 
   const widget = resolveWidget(field).widget;
   if (widget === 'lovMulti' || widget === 'checkbox') return splitMulti(value).join(',');

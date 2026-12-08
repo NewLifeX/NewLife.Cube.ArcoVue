@@ -17,6 +17,11 @@ export interface MapProviderMeta {
   display?: string;
   /** 关联表表名，用于兜底接口地址 */
   table?: string;
+  /**
+   * 关联实体所属控制器区域，如 Admin / Cube。后端按控制器命名空间反查区域注册表得出。
+   * 旧后端不下发该键，取值时须回退 `Admin`。
+   */
+  area?: string;
 }
 
 /** 带扩展键的字段元数据视图 */
@@ -104,6 +109,8 @@ export function readMapProvider(field: DataField): MapProviderMeta | undefined {
     key: String(readMetaKey(provider, 'key') ?? '').trim() || undefined,
     display: String(readMetaKey(provider, 'display') ?? '').trim() || undefined,
     table: String(readMetaKey(provider, 'table') ?? '').trim() || undefined,
+    // 旧后端不下发 area：留空，由消费方回退 Admin
+    area: String(readMetaKey(provider, 'area') ?? '').trim() || undefined,
   };
 }
 

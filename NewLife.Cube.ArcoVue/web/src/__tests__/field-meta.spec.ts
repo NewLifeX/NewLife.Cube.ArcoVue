@@ -66,6 +66,7 @@ describe('readMapProvider', () => {
       key: 'Id',
       display: 'Name',
       table: 'User',
+      area: undefined,
     });
 
     expect(readMapProvider(field({ MapProvider: { Entity: 'Tenant', Key: 'Id' } }))).toEqual({
@@ -73,7 +74,15 @@ describe('readMapProvider', () => {
       key: 'Id',
       display: undefined,
       table: undefined,
+      area: undefined,
     });
+  });
+
+  it('读取新增的 area 字段（旧后端缺失时为 undefined，由消费方回退 Admin）', () => {
+    expect(readMapProvider(field({ mapProvider: { entity: 'Tenant', area: 'Admin' } }))?.area).toBe('Admin');
+    expect(readMapProvider(field({ MapProvider: { Entity: 'Area', Area: 'Cube' } }))?.area).toBe('Cube');
+    expect(readMapProvider(field({ mapProvider: { entity: 'Tenant' } }))?.area).toBeUndefined();
+    expect(readMapProvider(field({ mapProvider: { entity: 'Tenant', area: '  ' } }))?.area).toBeUndefined();
   });
 
   it('缺 entity 或结构非法时视为无映射', () => {

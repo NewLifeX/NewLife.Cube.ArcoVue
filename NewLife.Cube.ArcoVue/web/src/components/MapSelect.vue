@@ -6,13 +6,14 @@
  * （entity/key/display/table）。此时不能预加载全量选项，也不能退化成数字区间，
  * 而是按关键字远程检索，提交关联键：
  * - 用户实体：`/Cube/UserSearch?key=`，按用户名/昵称/手机号模糊匹配；
- * - 其它实体：`/api/Admin/{entity}?q=` 取前 20 条，显示字段取 `mapProvider.display`。
+ * - 其它实体：`/api/{area}/{entity}?q=`（area 取 `mapProvider.area`，缺省 Admin）取前 20 条，
+ *   显示字段取 `mapProvider.display`。
  */
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import cubeApi from '@/api';
 import { t } from '@/utils/i18n';
 import type { MapProviderMeta } from '@/utils/fieldMeta';
-import { readEntityRows, toRemoteOption, type RemoteOption } from '@/utils/remoteSearch';
+import { entityApiPath, readEntityRows, toRemoteOption, type RemoteOption } from '@/utils/remoteSearch';
 
 /** 远程检索条数上限 */
 const PAGE_SIZE = 20;
@@ -46,17 +47,14 @@ function isUserEntity(): boolean {
 }
 
 /**
- * 关联表列表接口。
+ * 关联表列表接口地址。
  *
- * 实测结论（admin 登录，主仓后端）：`/api/Tenant?q=` → **404**（ApiPrefixRewriteMiddleware 去掉 /api 后
- * 是 `/Tenant`，没有该控制器）；`/api/Admin/Tenant?q=` → **200** 并返回 `{code:0,data:[…]}`。
- * 因此实体一律走 Admin 区域的 `/api/Admin/{entity}`；用户走专用模糊检索接口。
+ * 后端 `mapProvider.area` 指明实体所在区域（`Tenant` → Admin、`Area` → Cube），旧后端不下发该键时
+ * 回退 Admin。实测：`/api/Tenant?q=` → 404，`/api/Admin/Tenant?q=` → 200，`/api/Cube/Area` → 200，
+ * 而 `/api/Admin/Area` → 404；另注意 `/Index` 后缀会被当成数据名而报 500，故不拼。
  */
-const ADMIN_ENTITY_BASE = '/api/Admin/';
-
-/** 关联表列表接口地址：用户实体在 Cube 下，其余在 Admin 下按实体名推导 */
 function apiPath(): string {
-  return ADMIN_ENTITY_BASE + String(props.provider?.entity ?? '').trim();
+  return entityApiPath(props.provider?.entity, props.provider?.area);
 }
 
 /**

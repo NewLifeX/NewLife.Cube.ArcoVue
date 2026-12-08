@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readEntityRows, resolveLabelKey, toRemoteOption } from '@/utils/remoteSearch';
+import { entityApiPath, readEntityRows, resolveLabelKey, toRemoteOption } from '@/utils/remoteSearch';
 
 describe('关联表远程搜索行映射（SPA-20r）', () => {
   it('提交关联键、显示 mapProvider.display 对应的显示名', () => {
@@ -39,5 +39,31 @@ describe('关联表远程搜索行映射（SPA-20r）', () => {
     expect(readEntityRows({ data: { data: [{ id: 3 }] } })).toEqual([{ id: 3 }]);
     expect(readEntityRows({ code: 500, message: 'err' })).toEqual([]);
     expect(readEntityRows(null)).toEqual([]);
+  });
+});
+
+describe('关联实体接口区域（SPA-20r 支持 mapProvider.area）', () => {
+  it('area=Cube 时拼 /api/Cube/Area（Area 控制器在 Cube 区，Admin 区没有）', () => {
+    expect(entityApiPath('Area', 'Cube')).toBe('/api/Cube/Area');
+  });
+
+  it('area=Admin 时拼 /api/Admin/Tenant', () => {
+    expect(entityApiPath('Tenant', 'Admin')).toBe('/api/Admin/Tenant');
+  });
+
+  it('area 缺失或空白时回退 Admin，兼容旧后端', () => {
+    expect(entityApiPath('Tenant', undefined)).toBe('/api/Admin/Tenant');
+    expect(entityApiPath('Tenant', '')).toBe('/api/Admin/Tenant');
+    expect(entityApiPath('Tenant', '   ')).toBe('/api/Admin/Tenant');
+  });
+
+  it('不拼 /Index（会被当成数据名而报 500），并兼容带 Area 后缀的区域名', () => {
+    for (const path of [entityApiPath('Tenant', 'Admin'), entityApiPath('Area', 'Cube')]) {
+      expect(path).not.toContain('/Index');
+    }
+    expect(entityApiPath('Tenant', 'AdminArea')).toBe('/api/Admin/Tenant');
+    expect(entityApiPath('Area', 'NewLife.Cube.Areas.Cube')).toBe('/api/Cube/Area');
+    // 实体名缺失时不产生 /api/Admin/ 这种半截地址
+    expect(entityApiPath(undefined, 'Admin')).toBe('');
   });
 });

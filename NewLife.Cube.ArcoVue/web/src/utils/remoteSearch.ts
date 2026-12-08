@@ -77,6 +77,29 @@ export function toRemoteOption(
 }
 
 /**
+ * 关联实体的列表接口地址。
+ *
+ * 后端 `mapProvider.area` 按控制器命名空间反查区域注册表得出（`Tenant` → Admin、`Area` → Cube）。
+ * 实测：`/api/Tenant?q=` → 404（`ApiPrefixRewriteMiddleware` 去掉 `/api` 后是 `/Tenant`，无此控制器），
+ * 而 `/api/Admin/Tenant?q=` → 200；`/api/Cube/Area` → 200 而 `/api/Admin/Area` → 404。
+ * 因此区域不能硬编码，必须按 `area` 拼接；旧后端不下发 `area` 时回退 `Admin`，行为与之前一致。
+ *
+ * 注意不要拼 `/Index`：`/api/Admin/Tenant/Index` 会被当成数据名，返回
+ * `{"code":500,"message":"要查看的数据[Index]不存在！"}`。
+ *
+ * @param entity 关联实体名，如 Tenant / Area
+ * @param area `mapProvider.area`，缺省回退 Admin
+ * @returns 形如 `/api/Admin/Tenant`、`/api/Cube/Area` 的地址；实体名为空时返回空串
+ */
+export function entityApiPath(entity: string | undefined, area: string | undefined): string {
+  const name = String(entity ?? '').trim();
+  if (!name) return '';
+  // 区域名只取最后一段并去掉可能的 "Area" 后缀，避免拼出 /api/AdminArea/…
+  const region = (String(area ?? '').trim() || 'Admin').split('.').pop()!.replace(/Area$/i, '') || 'Admin';
+  return `/api/${region}/${name}`;
+}
+
+/**
  * 解包实体列表响应。
  *
  * 后端返回 `{code:0,data:[…]}`；也兼容裸数组与再包一层 `data` 的形状。

@@ -75,16 +75,28 @@
           </template>
         </a-alert>
 
-        <!-- 图表视图（SPA-30r）：含地图系列时先注册离线 GeoJSON，加载期间给出提示 -->
+        <!-- 图表视图（SPA-30r）：含地图系列时先注册离线 GeoJSON，加载/失败都有明确提示 -->
         <a-card v-if="viewMode === 'chart'" class="chart-card">
           <div v-if="chartList.length">
             <a-alert v-if="chartMapLoading" type="info" show-icon :title="t('chart.mapLoading')" class="page-alert" />
-            <div
-              v-for="(_, idx) in chartList"
-              :key="idx"
-              :ref="(el: any) => setChartRef(el as HTMLElement, idx)"
-              class="chart-item"
-            />          </div>
+            <!-- 底图加载失败：持久占位，避免对着未注册的地图画白 -->
+            <a-alert
+              v-if="chartMapError"
+              type="error"
+              show-icon
+              :title="t('chart.mapUnavailable')"
+              :content="chartMapError"
+              class="page-alert"
+              data-testid="chart-map-error"
+            />
+            <div v-for="(_, idx) in chartList" :key="idx" class="chart-wrap">
+              <!-- 受影响的地图图表用占位说明替换画布 -->
+              <div v-if="isChartBlockedByMap(idx)" class="chart-placeholder" data-testid="chart-map-placeholder">
+                <a-empty :description="t('chart.mapUnavailable')" />
+              </div>
+              <div v-else :ref="(el: any) => setChartRef(el as HTMLElement, idx)" class="chart-item" />
+            </div>
+          </div>
           <a-empty v-else :description="t('暂无图表')" />
         </a-card>
 
@@ -483,7 +495,7 @@ import FieldInput from '@/components/FieldInput.vue';
 import SearchBar from '@/components/SearchBar.vue';
 import { registerAiFillTarget } from '@/utils/aiFormBridge';
 import { resetAiPageContext, setAiPageContext } from '@/utils/aiContext';
-import { CHINA_MAP_NAME, hasMapSeries, loadChinaGeoJson, normalizeMapOption } from '@/utils/chinaMap';
+import { CHINA_MAP_NAME, hasMapSeries, loadChinaGeoJson, normalizeMapOption, shouldPlaceholderChart } from '@/utils/chinaMap';
 import {
   formatFieldValue,
   formatJsonText,
@@ -509,7 +521,7 @@ import { t } from '@/utils/i18n';
 import { languageHeaders } from '@/utils/language';
 import { findPageMenu, menuRemark, menuTitle } from '@/utils/menu';
 import { decorateAuditColumns, isAuditPath, isOutcomeField, orderAuditFields } from '@/utils/auditLayout';
-import { resolveColumnWidthRange } from '@/utils/fieldMeta';
+import { cellWidthClassOf, resolveColumnWidthRange } from '@/utils/fieldMeta';
 import { findModelKey, readRowId } from '@/utils/modelField';
 import { applyColumnPrefs, loadColumnPrefs, saveColumnPrefs, type ColumnPrefs } from '@/utils/prefs';
 import { getFieldRenderer, getPageRenderer, getToolbarRenderer } from '@/utils/renderers';
@@ -690,6 +702,8 @@ let chartTimer: ReturnType<typeof setTimeout> | null = null;
 /** 是否渲染地图（含 map 系列时先注册离线 GeoJSON，加载期间显示提示而不是空白） */
 const chartMapReady = ref(false);
 const chartMapLoading = ref(false);
+/** 地图底图加载失败的原因；非空时图表视图显示持久占位，而不是静默白屏 */
+const chartMapError = ref('');
 /** 本次列表页是否存在可展示的图表数据（SPA-30r） */
 const chartAvailable = computed(() => chartList.value.length > 0);
 
@@ -884,7 +898,7 @@ const columns = computed(() => {
     align: resolveColumnAlign(field),
     sortable: { sortDirections: ['ascend', 'descend'] as ('ascend' | 'descend')[], sorter: true },
     fixed: field.fixed,
-    className: field.class,
+    className: [field.class, cellWidthClassOf(field)].filter(Boolean).join(' ') || undefined,
   }));
   list.push({
     title: t('操作'),
@@ -1205,20 +1219,38 @@ function chartHasMapSeries(): boolean {
 }
 
 /**
+ * 地图图表是否仍不可绘制（底图未注册且加载失败）。
+ *
+ * 为 true 时不再 init ECharts（对着未注册的 `china` 地图 init 只会得到空白画布），
+ * 由模板显示占位说明。
+ *
+ * @param idx 图表下标
+ * @returns 需要显示占位时为 true
+ */
+function isChartBlockedByMap(idx: number): boolean {
+  const item = chartList.value[idx] as { option?: unknown } | undefined;
+  return shouldPlaceholderChart(item?.option ?? item, chartMapError.value);
+}
+
+/**
  * 注册离线中国地图（SPA-30r）。
  *
  * GeoJSON 随包发布，首次出现地图系列时才异步加载；不做任何在线地图请求。
+ * 加载失败时置 `chartMapError`，由模板渲染**持久**占位提示——否则 ECharts 会对着未注册的
+ * `china` 地图静默画白，用户既看不到图也看不到原因。
  */
 async function ensureChinaMap(): Promise<void> {
-  if (chartMapReady.value || !chartHasMapSeries()) return;
+  if (chartMapReady.value || chartMapLoading.value || !chartHasMapSeries()) return;
   chartMapLoading.value = true;
+  chartMapError.value = '';
   try {
     const geo = await loadChinaGeoJson();
     echarts.registerMap(CHINA_MAP_NAME, geo as Parameters<typeof echarts.registerMap>[1]);
     chartMapReady.value = true;
-  } catch {
-    // 离线数据缺失时保持提示状态，不抛错影响其它图表
+  } catch (ex) {
+    // 离线数据损坏/缺失：保留错误状态，模板改为渲染占位，不再对着空地图重绘
     chartMapReady.value = false;
+    chartMapError.value = ex instanceof Error ? ex.message : String(ex);
   } finally {
     chartMapLoading.value = false;
   }
@@ -1333,6 +1365,8 @@ watch(viewMode, (mode) => {
 
 function setChartRef(el: HTMLElement | null, idx: number) {
   if (!el) return;
+  // 底图加载失败：不再对着未注册的地图 init，画布交给模板里的占位说明
+  if (isChartBlockedByMap(idx)) return;
   if (chartTimer) clearTimeout(chartTimer);
   chartTimer = setTimeout(() => {
     if (chartInstances.value[idx]) chartInstances.value[idx].dispose();
@@ -2314,6 +2348,7 @@ watch(
       pagination.total = 0;
       chartList.value = [];
       chartMapReady.value = false;
+      chartMapError.value = '';
       viewMode.value = 'table';
       resetAiPageContext();
       void loadMeta();
@@ -2532,6 +2567,18 @@ onBeforeUnmount(() => {
   height: 400px;
 }
 
+/* 地图底图不可用时的占位：与画布同高，避免布局跳动 */
+.chart-placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 400px;
+  border: 1px dashed var(--color-border-2);
+  border-radius: var(--border-radius-medium);
+  background: var(--color-fill-1);
+}
+
 .stat-row {
   display: flex;
   align-items: center;
@@ -2738,6 +2785,52 @@ onBeforeUnmount(() => {
 }
 .cell-audit-info {
   color: rgb(var(--primary-6));
+}
+
+/* 列宽上限（SPA-21s）：Arco 的 colgroup 只认 width/minWidth，上限必须落到单元格上。
+   后端下发的上限值集中在 80~640（TraceId 160、Action 220、Remark 640 等），
+   这里给出常用档位；未列出的档位由下方「通用省略规则」兜底，不产生布局跳动。 */
+.data-table :deep(.arco-table-td.cube-col-max-80),
+.data-table :deep(.arco-table-th.cube-col-max-80) {
+  max-width: 80px;
+}
+.data-table :deep(.arco-table-td.cube-col-max-120),
+.data-table :deep(.arco-table-th.cube-col-max-120) {
+  max-width: 120px;
+}
+.data-table :deep(.arco-table-td.cube-col-max-160),
+.data-table :deep(.arco-table-th.cube-col-max-160) {
+  max-width: 160px;
+}
+.data-table :deep(.arco-table-td.cube-col-max-220),
+.data-table :deep(.arco-table-th.cube-col-max-220) {
+  max-width: 220px;
+}
+.data-table :deep(.arco-table-td.cube-col-max-320),
+.data-table :deep(.arco-table-th.cube-col-max-320) {
+  max-width: 320px;
+}
+.data-table :deep(.arco-table-td.cube-col-max-480),
+.data-table :deep(.arco-table-th.cube-col-max-480) {
+  max-width: 480px;
+}
+.data-table :deep(.arco-table-td.cube-col-max-640),
+.data-table :deep(.arco-table-th.cube-col-max-640) {
+  max-width: 640px;
+}
+/* 后端声明了区间、但上限不在常用档位时的兜底：省略与悬浮照常生效，宽度由表格分配 */
+.data-table :deep(.arco-table-td[class*='cube-col-max-']),
+.data-table :deep(.arco-table-th[class*='cube-col-max-']) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* 单元格内容同样省略，保证超长文本不会把行撑高 */
+.data-table :deep(.arco-table-td[class*='cube-col-max-']) .arco-table-cell,
+.data-table :deep(.arco-table-th[class*='cube-col-max-']) .arco-table-cell {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* 行底色（C-03）：由 props.rowColor 声明的字段值决定 */

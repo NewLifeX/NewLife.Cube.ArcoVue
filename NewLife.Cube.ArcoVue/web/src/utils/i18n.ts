@@ -234,6 +234,7 @@ const zhCN: Dict = {
   'upload.typeRejected': '不支持的文件类型：{0}',
   // ── 图表地图 / 审计排版（SPA-30r / SPA-66r）──
   'chart.mapLoading': '正在加载离线地图数据...',
+  'chart.mapUnavailable': '离线地图数据不可用，地图图表暂时无法显示',
   'audit.outcome': '结论',
   // ── Cron 编辑器（SPA-34r）──
   'cron.presetEveryMinute': '每分钟',
@@ -271,6 +272,7 @@ const zhCN: Dict = {
   'cron.atUnit': '第 {0} {1}',
   'cron.joiner': '，',
   'cron.incomplete': 'Cron 表达式不足 6 段（秒 分 时 日 月 周），请补齐后再保存。',
+  'cron.outOfRange': '{0}取值范围有误：{1}',
   'cron.expression': '表达式',
   'cron.placeholder': '例如 0 0 9 * * *（每天 9 点）',
   // ── 权限整菜单快捷操作（SPA-49r）──
@@ -479,6 +481,7 @@ const enUS: Dict = {
   'upload.typeRejected': 'Unsupported file type: {0}',
   // ── Chart maps / audit layout (SPA-30r / SPA-66r) ──
   'chart.mapLoading': 'Loading offline map data...',
+  'chart.mapUnavailable': 'Offline map data is unavailable, so map charts cannot be shown right now',
   'audit.outcome': 'Outcome',
   // ── Cron editor (SPA-34r) ──
   'cron.presetEveryMinute': 'Every minute',
@@ -516,6 +519,7 @@ const enUS: Dict = {
   'cron.atUnit': '{1} at {0}',
   'cron.joiner': ', ',
   'cron.incomplete': 'A cron expression needs 6 fields (second minute hour day month weekday). Please complete it before saving.',
+  'cron.outOfRange': '{0} has an out-of-range value: {1}',
   'cron.expression': 'Expression',
   'cron.placeholder': 'e.g. 0 0 9 * * * (daily at 9am)',
   // ── Whole-menu permission shortcuts (SPA-49r) ──

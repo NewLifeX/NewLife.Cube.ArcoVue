@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hasMapSeries, normalizeMapOption, toProvinceShortName } from '@/utils/chinaMap';
+import { hasMapSeries, normalizeMapOption, shouldPlaceholderChart, toProvinceShortName } from '@/utils/chinaMap';
 
 describe('中国地图省名归一（SPA-30r）', () => {
   it('全称归一为 GeoJSON 简称，简称保持不变', () => {
@@ -41,5 +41,19 @@ describe('中国地图省名归一（SPA-30r）', () => {
     expect(hasMapSeries(option)).toBe(false);
     expect(normalizeMapOption(option)).toBe(option);
     expect(hasMapSeries(null)).toBe(false);
+  });
+
+  it('底图加载失败时地图图表显示占位，其它图表不受影响', () => {
+    const mapOption = { series: [{ type: 'map', map: 'china', data: [] }] };
+    const barOption = { series: [{ type: 'bar', data: [1] }] };
+
+    // 加载失败（错误信息非空）：地图图表改渲染占位，而不是对着未注册地图画白
+    expect(shouldPlaceholderChart(mapOption, 'Failed to fetch GeoJSON')).toBe(true);
+    // 同一个失败不会波及非地图图表
+    expect(shouldPlaceholderChart(barOption, 'Failed to fetch GeoJSON')).toBe(false);
+    // 无错误时正常渲染
+    expect(shouldPlaceholderChart(mapOption, '')).toBe(false);
+    expect(shouldPlaceholderChart(mapOption, '   ')).toBe(false);
+    expect(shouldPlaceholderChart(null, 'err')).toBe(false);
   });
 });

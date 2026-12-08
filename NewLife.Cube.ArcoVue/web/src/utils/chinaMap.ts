@@ -119,6 +119,20 @@ export function hasMapSeries(option: unknown): boolean {
 let chinaGeoCache: Promise<unknown> | null = null;
 
 /**
+ * 地图图表是否应显示占位而非画布。
+ *
+ * 底图（`chartMapError` 非空）加载失败后，对着未注册的 `china` 地图 init ECharts 只会得到空白画布，
+ * 因此含 map 系列的图表一律改渲染占位说明；非地图图表不受影响。
+ *
+ * @param option 该图表的 ECharts option
+ * @param mapError 底图加载错误信息（空串表示无错误）
+ * @returns 需要显示占位时为 true
+ */
+export function shouldPlaceholderChart(option: unknown, mapError: string): boolean {
+  return !!String(mapError ?? '').trim() && hasMapSeries(option);
+}
+
+/**
  * 加载全国边界 GeoJSON（随包发布，离线）。
  *
  * @returns 全国 GeoJSON；加载失败时抛出错误，由调用方降级为提示文案

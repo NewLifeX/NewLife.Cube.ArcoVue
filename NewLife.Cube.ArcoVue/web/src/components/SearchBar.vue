@@ -18,6 +18,14 @@
           @update:model-value="(v: any) => setValue(field.name, v)"
         />
 
+        <!-- 其它关联表（SPA-20r）：有 mapProvider 无数据源时远程模糊搜索，提交关联键 -->
+        <MapSelect
+          v-else-if="controlOf(field).kind === 'map'"
+          :model-value="model[field.name] as any"
+          :provider="controlOf(field).provider!"
+          @update:model-value="(v: any) => setValue(field.name, v ?? '')"
+        />
+
         <!-- 日期区间 -->
         <a-range-picker
           v-else-if="controlOf(field).kind === 'dateRange'"
@@ -59,16 +67,6 @@
             @update:model-value="(v: any) => setValue((field as any).end, v ?? '')"
           />
         </a-input-group>
-
-        <!-- 单值数值 -->
-        <a-input-number
-          v-else-if="controlOf(field).kind === 'number'"
-          :model-value="numberOrUndefined(model[field.name])"
-          :placeholder="searchPlaceholder(field)"
-          :hide-button="true"
-          style="width: 180px"
-          @update:model-value="(v: any) => setValue(field.name, v ?? '')"
-        />
 
         <!-- 下拉（数据源 / 值集 / 枚举），支持多选 -->
         <a-select
@@ -141,12 +139,13 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from 'vue';
 import type { AreaOption, DataField } from '@newlifex/cube';
-import { createAreaCascade, resolveWidget } from '@newlifex/cube';
+import { createAreaCascade } from '@newlifex/cube';
 import { IconSearch } from '@arco-design/web-vue/es/icon';
 import cubeApi from '@/api';
+import MapSelect from '@/components/MapSelect.vue';
 import UserSearchSelect from '@/components/UserSearchSelect.vue';
 import { createLovLoader, optionsFromDataSource, type LovOption } from '@/utils/lov';
-import { isKeywordField, searchPlaceholder } from '@/utils/search';
+import { isKeywordField, resolveSearchControl, searchPlaceholder, type SearchControlInfo } from '@/utils/search';
 import { t } from '@/utils/i18n';
 
 const model = defineModel<Record<string, unknown>>({ required: true });
@@ -172,7 +171,10 @@ const props = defineProps<{ fields: DataField[]; loading?: boolean }>();
 /** 关键字查询项（kind=keyword）：最后一个查询项，紧邻搜索按钮且无标签 */
 const keywordField = computed(() => props.fields.find((field) => isKeywordField(field)));
 const keywordName = computed(() => keywordField.value?.name ?? 'q');
-const conditionFields = computed(() => props.fields.filter((field) => !isKeywordField(field)));
+/** 可渲染的条件字段：无数据源无映射的纯数值列按约定整条不渲染（SPA-20r） */
+const conditionFields = computed(() =>
+  props.fields.filter((field) => !isKeywordField(field) && controlOf(field).kind !== 'hidden'),
+);
 
 const visibleFields = computed(() => {
   const fields = conditionFields.value;
@@ -191,35 +193,14 @@ watch(
   },
 );
 
-/** 搜索控件判定：lovCode/dataSource 优先，其次 ItemType/CLR 类型 */
-function controlOf(field: DataField): {
-  kind: 'keyword' | 'user' | 'text' | 'select' | 'boolean' | 'dateRange' | 'numberRange' | 'number' | 'area';
-  multiple?: boolean;
-} {
-  if (isKeywordField(field)) return { kind: 'keyword' };
-  if ((field.itemType ?? '').trim().toLowerCase() === 'user') return { kind: 'user' };
-  if (field.kind === 'range') {
-    if (isDateField(field)) return { kind: 'dateRange' };
-    return { kind: 'numberRange' };
-  }
-  if (field.dataSource && Object.keys(field.dataSource).length > 0) {
-    return { kind: 'select', multiple: field.multiple === true };
-  }
-  if (field.lovCode) return { kind: 'select', multiple: field.multiple === true };
-  const widget = resolveWidget(field).widget;
-  if (widget === 'switch') return { kind: 'boolean' };
-  if (widget === 'select' || widget === 'lov' || widget === 'lovMulti' || widget === 'mapSelect') {
-    return { kind: 'select', multiple: widget === 'lovMulti' || field.multiple === true };
-  }
-  if (widget === 'area') return { kind: 'area' };
-  if (widget === 'date' || widget === 'datetime') return { kind: 'dateRange' };
-  if (widget === 'number') return { kind: 'number' };
-  return { kind: 'text' };
-}
-
-function isDateField(field: DataField): boolean {
-  const type = (field.typeName ?? '').toLowerCase();
-  return type === 'datetime' || type === 'date' || type === 'datetimeoffset';
+/**
+ * 搜索控件判定（SPA-20r）：外键先判关联再加区间。
+ *
+ * 采用搜索控件解析的单一真理源 `resolveSearchControl`，模板只按 kind 分支渲染；
+ * `hidden` 的字段已在上游过滤，`map` 走关联表远程选择，不会退化成数字区间。
+ */
+function controlOf(field: DataField): SearchControlInfo {
+  return resolveSearchControl(field);
 }
 
 function textValue(key: string): string {

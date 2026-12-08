@@ -10,6 +10,7 @@
  */
 import type { DataField } from '@newlifex/cube';
 import { t } from '@/utils/i18n';
+import { hasFieldDataSource, isMappedField, isNumericField, readMapProvider } from '@/utils/fieldMeta';
 
 /** 是否关键字字段 */
 export function isKeywordField(field: DataField): boolean {
@@ -91,6 +92,108 @@ export function searchPlaceholder(field: DataField): string {
 /** 是否有任何搜索条件 */
 export function hasSearchConditions(params: Record<string, unknown>): boolean {
   return Object.keys(params).length > 0;
+}
+
+/**
+ * 搜索控件类型。
+ *
+ * - `hidden`：不渲染该搜索项（无数据源无映射的纯数值列）；
+ * - `map`：大基数关联表的远程模糊搜索，提交关联键；
+ * - 其余与页面模板中已有的分支一一对应。
+ */
+export type SearchControl =
+  | 'keyword'
+  | 'user'
+  | 'text'
+  | 'select'
+  | 'boolean'
+  | 'dateRange'
+  | 'numberRange'
+  | 'number'
+  | 'area'
+  | 'map'
+  | 'hidden';
+
+/** 搜索控件解析结果 */
+export interface SearchControlInfo {
+  /** 控件类型 */
+  kind: SearchControl;
+  /** 是否多选（仅 select 有效） */
+  multiple?: boolean;
+  /** 关联表信息（仅 map 有效） */
+  provider?: ReturnType<typeof readMapProvider>;
+}
+
+/**
+ * 解析搜索项应使用的控件。
+ *
+ * 关键约定（SPA-20r）：外键不得退化成「最小值/最大值」数字区间。
+ * 后端 `SearchField` 默认把整型外键按区间下发（`kind=range`），因此必须先判关联性再判区间：
+ *   1. 本地数据源 / lovCode → 下拉；
+ *   2. `mapProvider` 且无数据源 → 远程模糊搜索（提交关联键）；
+ *   3. `mapField` + 数值类型但无任何映射信息 → 纯数值列，按约定不渲染该搜索项；
+ *   4. 无数据源、无映射的数值列 → 不渲染；
+ *   5. 其余沿用类型推断。
+ *
+ * @param field 搜索字段元数据
+ * @returns 控件解析结果
+ */
+export function resolveSearchControl(field: DataField): SearchControlInfo {
+  if (isKeywordField(field)) return { kind: 'keyword' };
+
+  const itemType = (field.itemType ?? '').trim().toLowerCase();
+  if (itemType === 'user') return { kind: 'user' };
+  if (itemType === 'singleselect' || itemType === 'multipleselect' || itemType === 'lovtable' || itemType === 'lovtablemulti') {
+    return { kind: 'select', multiple: itemType.endsWith('multi') || field.multiple === true };
+  }
+  if (itemType.startsWith('file') || itemType.startsWith('image')) return { kind: 'text' };
+  if (itemType === 'area' || /^area[1-4]$/.test(itemType)) return { kind: 'area' };
+
+  // 1. 本地数据源 / 值集：下拉优先，数字键按数字提交
+  if (hasFieldDataSource(field) || field.lovCode) {
+    return { kind: 'select', multiple: field.multiple === true };
+  }
+
+  const mapped = isMappedField(field);
+  const provider = readMapProvider(field);
+
+  // 2. 关联表映射：有 mapProvider 时走远程模糊搜索
+  if (mapped && provider) return { kind: 'map', provider };
+
+  // 3. 带映射但缺关联表信息：数值键不渲染区间，文本键按普通文本
+  if (mapped) return { kind: isNumericField(field) ? 'hidden' : 'text' };
+
+  // 4. 无数据源、无映射的纯数值列：区间查询对运维无意义，按约定不提供该搜索项（含 kind=range）
+  if (isNumericField(field)) return { kind: 'hidden' };
+
+  if (field.kind === 'range') return { kind: isDateLike(field) ? 'dateRange' : 'numberRange' };
+
+  const type = (field.typeName ?? '').trim().toLowerCase();
+  if (type === 'boolean') return { kind: 'boolean' };
+  if (isDateLike(field)) return { kind: 'dateRange' };
+
+  return { kind: 'text' };
+}
+
+/**
+ * 搜索字段是否需要渲染。
+ *
+ * @param field 搜索字段元数据
+ * @returns 控件为 hidden 时返回 false
+ */
+export function isSearchableField(field: DataField): boolean {
+  return resolveSearchControl(field).kind !== 'hidden';
+}
+
+/**
+ * 日期类字段（Date / DateTime / DateTimeOffset）。
+ *
+ * @param field 字段元数据
+ * @returns 属于日期族时为 true
+ */
+export function isDateLike(field: DataField): boolean {
+  const type = (field.typeName ?? '').trim().toLowerCase();
+  return type === 'datetime' || type === 'date' || type === 'datetimeoffset';
 }
 
 /**

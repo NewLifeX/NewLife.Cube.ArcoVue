@@ -6,12 +6,13 @@
  * （entity/key/display/table）。此时不能预加载全量选项，也不能退化成数字区间，
  * 而是按关键字远程检索，提交关联键：
  * - 用户实体：`/Cube/UserSearch?key=`，按用户名/昵称/手机号模糊匹配；
- * - 其它实体：`/api/{entity}?q=` 取前 20 条，显示字段取 `mapProvider.display`。
+ * - 其它实体：`/api/Admin/{entity}?q=` 取前 20 条，显示字段取 `mapProvider.display`。
  */
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import cubeApi from '@/api';
 import { t } from '@/utils/i18n';
 import type { MapProviderMeta } from '@/utils/fieldMeta';
+import { readEntityRows, toRemoteOption, type RemoteOption } from '@/utils/remoteSearch';
 
 /** 远程检索条数上限 */
 const PAGE_SIZE = 20;
@@ -32,10 +33,7 @@ const emit = defineEmits<{
   'update:modelValue': [value: number | string | undefined];
 }>();
 
-interface Option {
-  value: number | string;
-  label: string;
-}
+interface Option extends RemoteOption {}
 
 const options = ref<Option[]>([]);
 const loading = ref(false);
@@ -47,29 +45,36 @@ function isUserEntity(): boolean {
   return String(props.provider?.entity ?? '').toLowerCase() === 'user';
 }
 
-/** 关联表列表接口：用户走 Cube 专用，其余按实体名推导 /api/{entity} */
+/**
+ * 关联表列表接口。
+ *
+ * 实测结论（admin 登录，主仓后端）：`/api/Tenant?q=` → **404**（ApiPrefixRewriteMiddleware 去掉 /api 后
+ * 是 `/Tenant`，没有该控制器）；`/api/Admin/Tenant?q=` → **200** 并返回 `{code:0,data:[…]}`。
+ * 因此实体一律走 Admin 区域的 `/api/Admin/{entity}`；用户走专用模糊检索接口。
+ */
+const ADMIN_ENTITY_BASE = '/api/Admin/';
+
+/** 关联表列表接口地址：用户实体在 Cube 下，其余在 Admin 下按实体名推导 */
 function apiPath(): string {
-  return `/api/${String(props.provider?.entity ?? '').trim()}`;
+  return ADMIN_ENTITY_BASE + String(props.provider?.entity ?? '').trim();
 }
 
-/** 从行对象取键值，兼容首字母大写差异 */
-function pick(row: Record<string, unknown>, name: string | undefined): unknown {
-  if (!name) return undefined;
-  if (name in row) return row[name];
-  const lower = name.toLowerCase();
-  for (const key of Object.keys(row)) {
-    if (key.toLowerCase() === lower) return row[key];
-  }
-  return undefined;
-}
-
-/** 行 → 选项；显示字段缺失时退回主键，保证不出现「undefined」 */
-function toOption(row: Record<string, unknown>, keyName: string, display: string): Option | null {
-  const raw = pick(row, keyName) ?? pick(row, 'Id') ?? pick(row, 'id');
-  if (raw === undefined || raw === null || raw === '') return null;
-
-  const label = pick(row, display) ?? pick(row, 'DisplayName') ?? pick(row, 'Name') ?? pick(row, 'Code');
-  return { value: raw as number | string, label: String(label ?? raw) };
+/**
+ * 用户搜索结果 → 选项。
+ *
+ * `/Cube/UserSearch` 返回 `{Id,Code,Name,DisplayName,DepartmentName}`：显示名优先 DisplayName，
+ * 与 Code 不同时并列，便于区分同名用户；提交值仍是用户编号。
+ *
+ * @param row 用户行
+ * @returns 下拉选项；缺少编号时返回 null
+ */
+function userOption(row: Record<string, unknown>): Option | null {
+  const option = toRemoteOption(row, 'Id', 'DisplayName');
+  if (!option) return null;
+  const code = row.Code ?? row.code;
+  const name = row.DisplayName ?? row.displayName ?? row.Name ?? row.name;
+  if (code && name && String(code) !== String(name)) return { ...option, label: `${name}（${code}）` };
+  return option;
 }
 
 /** 当前值对应的数字编号（用户/租户主键均为整型） */
@@ -91,10 +96,11 @@ async function load(keyword: string): Promise<void> {
     if (current !== seq) return;
     const payload = (res.data ?? {}) as Record<string, unknown>;
     // 实体列表接口返回 AxiosResponse.data（即 {code,data}），用户接口同样包一层 data
-    const rows = (Array.isArray(payload.data) ? payload.data : Array.isArray(payload) ? payload : []) as Array<
-      Record<string, unknown>
-    >;
-    const list = rows.slice(0, PAGE_SIZE).map((row) => toOption(row, keyName, display)).filter((item): item is Option => item != null);
+    const rows = readEntityRows(payload);
+    const list = rows
+      .slice(0, PAGE_SIZE)
+      .map((row) => (isUserEntity() ? userOption(row) : toRemoteOption(row, keyName, display)))
+      .filter((item): item is Option => item != null);
 
     // 搜索结果可能不含当前选中项，保留原选项避免回显变成编号
     const selectedId = currentId();

@@ -7,7 +7,21 @@
 import type { MenuItem } from '@newlifex/cube';
 
 /** 菜单元数据（后端可能省略部分可选字段） */
-type MenuNode = MenuItem & { icon?: string; newWindow?: boolean; visible?: boolean; remark?: string };
+type MenuNode = MenuItem & { icon?: string; newWindow?: boolean; visible?: boolean; remark?: string; searchable?: boolean };
+
+/**
+ * 菜单是否参与菜单搜索。
+ *
+ * 后端 `/Cube/MenuTree` 下发 `searchable`，共享包类型暂未声明。只有显式 `searchable=false` 才排除；
+ * 未标记（含 `visible=false` 的隐藏菜单）保持既有行为。被排除的节点仍保留在菜单树中，
+ * 继续用于路由、面包屑与列表页头菜单匹配。
+ *
+ * @param item 菜单节点
+ * @returns 是否参与搜索
+ */
+export function isSearchableMenu(item?: MenuItem | null): boolean {
+  return !!item && (item as MenuNode).searchable !== false;
+}
 
 /**
  * 归一化菜单地址：去掉仅表示“站点根”的前导 `~`，补前导斜杠。
@@ -82,7 +96,7 @@ export function matchMenu(item: MenuItem, keyword: string): boolean {
 /**
  * 按关键字过滤菜单树，保留命中节点的祖先链。
  *
- * 匹配范围：`name`、`displayName`、`pinYin`、`initials`、`url`。
+ * 匹配范围：`name`、`displayName`、`pinYin`、`initials`、`url`；显式 `searchable=false` 的节点不算命中。
  *
  * @param menus 菜单树
  * @param keyword 关键字（空则原样返回）
@@ -91,13 +105,24 @@ export function matchMenu(item: MenuItem, keyword: string): boolean {
 export function filterMenus(menus: MenuItem[], keyword: string): MenuItem[] {
   const text = (keyword ?? '').trim().toLowerCase();
   if (!text) return menus ?? [];
+  /** 命中节点的子树：剔除显式禁搜的节点；禁搜节点仅在仍有可搜后代时作为祖先保留 */
+  const stripUnsearchable = (items: MenuItem[]): MenuItem[] => {
+    const kept: MenuItem[] = [];
+    for (const item of items ?? []) {
+      const children = stripUnsearchable((item.children ?? []) as MenuItem[]);
+      if (!isSearchableMenu(item) && !children.length) continue;
+      kept.push({ ...item, children });
+    }
+    return kept;
+  };
   const walk = (items: MenuItem[]): MenuItem[] => {
     const result: MenuItem[] = [];
     for (const item of items) {
-      const hit = matchMenu(item, text);
+      const hit = isSearchableMenu(item) && matchMenu(item, text);
       const children = item.children?.length ? walk(item.children as MenuItem[]) : [];
       if (hit || children.length) {
-        result.push({ ...item, children: (children.length ? children : hit ? item.children : []) as MenuItem[] });
+        const subtree = item.children?.length ? stripUnsearchable(item.children as MenuItem[]) : item.children;
+        result.push({ ...item, children: (children.length ? children : hit ? subtree : []) as MenuItem[] });
       }
     }
     return result;
@@ -106,7 +131,7 @@ export function filterMenus(menus: MenuItem[], keyword: string): MenuItem[] {
 }
 
 /**
- * 键盘快捷入口：根层可跳转菜单（地址可能以 `~` 开头，统一归一化）。
+ * 键盘快捷入口：根层可跳转且参与搜索的菜单（地址可能以 `~` 开头，统一归一化）。
  *
  * @param menus 菜单树
  * @param keyword 关键字
@@ -114,13 +139,13 @@ export function filterMenus(menus: MenuItem[], keyword: string): MenuItem[] {
  * @returns 快捷入口列表
  */
 export function quickLinks(menus: MenuItem[], keyword = '', limit = 8): MenuItem[] {
-  const roots = (menus ?? []).filter((item) => !!normalizeMenuUrl(item.url) && !isExternalUrl(item.url));
+  const roots = (menus ?? []).filter((item) => !!normalizeMenuUrl(item.url) && !isExternalUrl(item.url) && isSearchableMenu(item));
   const hits = keyword.trim() ? roots.filter((item) => matchMenu(item, keyword)) : roots;
   return hits.slice(0, limit);
 }
 
 /**
- * 搜索面板候选：在菜单树中搜索可跳转项，按层级深度优先。
+ * 搜索面板候选：在菜单树中搜索可跳转项，按层级深度优先；排除显式 `searchable=false` 的节点。
  *
  * @param menus 菜单树
  * @param keyword 关键字
@@ -131,7 +156,7 @@ export function searchMenuItems(menus: MenuItem[], keyword: string, limit = 12):
   const text = (keyword ?? '').trim();
   if (!text) return [];
   return flattenMenus(menus)
-    .filter((item) => !!normalizeMenuUrl(item.url) && !isExternalUrl(item.url) && matchMenu(item, text))
+    .filter((item) => isSearchableMenu(item) && !!normalizeMenuUrl(item.url) && !isExternalUrl(item.url) && matchMenu(item, text))
     .slice(0, limit);
 }
 

@@ -78,6 +78,12 @@ const routes: RouteRecordRaw[] = [
         meta: { title: t('个人资料') },
       },
       {
+        path: 'account/tenants',
+        name: 'MyTenants',
+        component: () => import('@/views/account/tenants.vue'),
+        meta: { title: t('layout.myTenants') },
+      },
+      {
         path: 'account/security',
         name: 'Security',
         component: () => import('@/views/account/security.vue'),

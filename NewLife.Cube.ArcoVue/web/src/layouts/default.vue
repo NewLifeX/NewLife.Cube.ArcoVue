@@ -87,7 +87,8 @@
                 <a-doption value="home">{{ t('layout.workbench') }}</a-doption>
                 <a-doption value="profile">{{ t('layout.profile') }}</a-doption>
                 <a-doption value="security">{{ t('layout.security') }}</a-doption>
-                <a-doption v-if="tenantOptions.length" value="tenant">{{ t('layout.tenant') }}</a-doption>
+                <a-doption v-if="userStore.userInfo?.enableTenant" value="my-tenants">{{ t('layout.myTenants') }}</a-doption>
+                <a-doption v-if="hasTenantSwitchTarget" value="tenant">{{ t('layout.tenant') }}</a-doption>
                 <a-doption value="logout">{{ t('layout.logout') }}</a-doption>
               </a-dgroup>
             </template>
@@ -135,23 +136,25 @@
     </a-layout>
 
     <!-- 租户切换（B-04） -->
-    <a-modal v-model:visible="tenantPickerVisible" :title="t('切换租户')" :footer="false" :width="420">
+    <a-modal v-model:visible="tenantPickerVisible" :title="t('layout.tenant')" :footer="false" :width="420">
       <a-list v-if="tenantOptions.length" :bordered="false">
         <a-list-item v-for="tenant in tenantOptions" :key="tenant.id">
           <div class="tenant-row">
             <span>{{ tenant.name || tenant.code || `#${tenant.id}` }}</span>
             <a-button
               size="small"
-              :type="tenant.id === (userStore.userInfo?.tenantId ?? 0) ? 'primary' : 'secondary'"
-              :disabled="tenant.id === (userStore.userInfo?.tenantId ?? 0)"
+              :type="tenant.id === currentTenantId ? 'primary' : 'secondary'"
+              :loading="tenantSwitching === tenant.id"
+              :disabled="tenant.id === currentTenantId || tenantSwitching !== null"
+              :data-testid="'header-tenant-switch-' + tenant.id"
               @click="switchTenant(tenant.id)"
             >
-              {{ tenant.id === (userStore.userInfo?.tenantId ?? 0) ? t('当前') : t('切换') }}
+              {{ tenant.id === currentTenantId ? t('当前') : t('切换') }}
             </a-button>
           </div>
         </a-list-item>
       </a-list>
-      <a-empty v-else :description="t('没有可切换的租户')" />
+      <a-empty v-else :description="t('tenant.noSwitchable')" />
     </a-modal>
 
     <!-- AI 助手：登录后所有布局页面显示，AISwitch 由组件读取站点配置控制 -->
@@ -182,11 +185,11 @@ import ThemeSwitch from '@/components/ThemeSwitch.vue';
 import AiAssistant from '@/components/AiAssistant.vue';
 import { useAppStore } from '@/stores/app';
 import { useUserStore } from '@/stores/user';
-import cubeApi from '@/api';
+import { switchTenantAndReload, tenantSwitching } from '@/api/tenants';
 import { resolveIconComponent } from '@/utils/icons';
 import { t } from '@/utils/i18n';
 import { breadcrumbOf, filterVisibleMenus, findMenuChain, menuTarget, normalizeMenuUrl } from '@/utils/menu';
-import { saveTenant } from '@/utils/tenant';
+import { buildTenantOptions, hasSwitchTarget, isUnauthorizedError, TenantSwitchBusyError, tenantErrorMessage } from '@/utils/myTenants';
 
 const route = useRoute();
 const router = useRouter();
@@ -384,6 +387,7 @@ const breadcrumb = computed(() => {
     '/notify': t('layout.notify'),
     '/account/profile': t('layout.profile'),
     '/account/security': t('layout.security'),
+    '/account/tenants': t('layout.myTenants'),
     '/admin/permission': t('admin.permission.title'),
     '/admin/files': t('admin.files.title'),
     '/admin/settings': t('admin.settings.title'),
@@ -417,38 +421,31 @@ watch(
 
 // ── 用户菜单 / 租户切换（B-03、B-04） ──
 const tenantPickerVisible = ref(false);
-const tenantOptions = computed(() => {
-  const info = userStore.userInfo;
-  if (!info?.enableTenant) return [];
-  const list = [...(info.tenants ?? [])];
-  if (info.isSystemAdmin && !list.some((item) => item.id === 0)) list.unshift({ id: 0, name: t('layout.tenant.admin') });
-  return list;
-});
+const tenantOptions = computed(() => buildTenantOptions(userStore.userInfo, t('layout.tenant.admin')));
+const currentTenantId = computed(() => userStore.userInfo?.tenantId ?? 0);
+/** 只有存在当前租户以外的目标时才显示切换器：普通用户只有当前租户时没有可用操作 */
+const hasTenantSwitchTarget = computed(() => hasSwitchTarget(tenantOptions.value, currentTenantId.value));
 
 async function onUserMenuSelect(value: unknown) {
   const key = String(value ?? '');
   if (key === 'home') void router.push('/home');
   else if (key === 'profile') void router.push('/account/profile');
   else if (key === 'security') void router.push('/account/security');
+  else if (key === 'my-tenants') void router.push('/account/tenants');
   else if (key === 'tenant') tenantPickerVisible.value = true;
   else if (key === 'logout') await handleLogout();
 }
 
 async function switchTenant(tenantId: number) {
   try {
-    const res = await cubeApi.user.switchTenant(tenantId);
-    if (res.code !== 0) {
-      Message.error(res.message || t('切换租户失败'));
-      return;
-    }
-    const tenant = tenantOptions.value.find((item) => item.id === tenantId);
-    saveTenant(tenant?.code ?? '');
+    // 与「我的租户」页共用切换锁；tenantId 走查询参数、不带旧租户头，成功后清理本地租户编码并整页刷新
+    await switchTenantAndReload(tenantId);
     tenantPickerVisible.value = false;
-    Message.success(t('租户已切换'));
-    // 菜单、字段与工作台均按租户过滤，整页刷新保证一致
-    window.location.reload();
   } catch (ex) {
-    Message.error(ex instanceof Error ? ex.message : t('切换租户失败'));
+    // 另一个切换（页内或顶栏）正在进行：静默忽略
+    if (ex instanceof TenantSwitchBusyError) return;
+    if (isUnauthorizedError(ex)) return;
+    Message.error(tenantErrorMessage(ex, t('切换租户失败')));
   }
 }
 

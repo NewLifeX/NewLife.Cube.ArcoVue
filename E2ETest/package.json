@@ -7,7 +7,8 @@
     "test": "playwright test",
     "test:headed": "playwright test --headed",
     "report": "playwright show-report",
-    "test:mock": "playwright test --config playwright.mock.config.ts"
+    "test:mock": "playwright test --config playwright.mock.config.ts",
+    "test:mock:tenants": "playwright test --config playwright.my-tenants.config.ts"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.0"

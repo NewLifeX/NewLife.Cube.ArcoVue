@@ -18,6 +18,34 @@
               <a-descriptions-item :label="t('account.lastLoginIp')">{{ info?.lastLoginIP || '-' }}</a-descriptions-item>
               <a-descriptions-item :label="t('account.registerTime')">{{ formatTime(info?.registerTime) }}</a-descriptions-item>
             </a-descriptions>
+
+            <div v-if="summaryState !== 'hidden'" class="tenant-summary" data-testid="tenant-summary">
+              <div class="tenant-summary-head">
+                <span class="tenant-summary-title">{{ t('layout.myTenants') }}</span>
+                <a-link data-testid="tenant-view-all" @click="router.push('/account/tenants')">{{ t('tenant.viewAll') }}</a-link>
+              </div>
+              <div v-if="summaryState === 'loading'" class="tenant-summary-label" data-testid="tenant-summary-loading">
+                <a-spin :size="14" /> {{ t('common.loading') }}
+              </div>
+              <div v-else-if="summaryState === 'error'" class="tenant-summary-error" data-testid="tenant-summary-error">{{ tenantError }}</div>
+              <template v-else>
+                <div class="tenant-summary-current">
+                  <span class="tenant-summary-label">{{ t('tenant.current') }}</span>
+                  <a-tag color="green" data-testid="tenant-summary-current">{{ summaryCurrentName }}</a-tag>
+                </div>
+                <div class="tenant-summary-tags">
+                  <a-tag
+                    v-for="tag in summaryTags"
+                    :key="tag.tenantId"
+                    :color="tag.isCurrent ? 'green' : tag.enabled ? undefined : 'gray'"
+                    :data-testid="'tenant-tag-' + tag.tenantId"
+                  >
+                    {{ tag.label }}
+                  </a-tag>
+                  <span v-if="!summaryTags.length" class="tenant-summary-label" data-testid="tenant-summary-empty">{{ t('tenant.empty') }}</span>
+                </div>
+              </template>
+            </div>
           </div>
         </div>
       </a-card>
@@ -103,13 +131,22 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, reactive, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { Message } from '@arco-design/web-vue';
 import type { UserInfo } from '@newlifex/cube';
 import cubeApi from '@/api';
+import { fetchTenants } from '@/api/tenants';
 import { useUserStore } from '@/stores/user';
 import { t } from '@/utils/i18n';
+import {
+  isUnauthorizedError,
+  resolveCurrentTenant,
+  tenantErrorMessage,
+  tenantSummaryState,
+  tenantSummaryTags,
+  type TenantMembershipResult,
+} from '@/utils/myTenants';
 import { acceptOf, IMAGE_EXTENSIONS, UPLOAD_LIMITS, validateUpload } from '@/utils/upload';
 
 const router = useRouter();
@@ -120,6 +157,42 @@ const uploading = ref(false);
 const error = ref('');
 const info = ref<UserInfo | null>(null);
 const avatarInput = ref<HTMLInputElement | null>(null);
+
+// ── 租户摘要：只用 /Auth/Tenants 的结果；加载中显示加载态，失败只显示错误，不影响资料编辑 ──
+const tenantSummary = ref<TenantMembershipResult | null>(null);
+const tenantLoading = ref(true);
+const tenantFailed = ref(false);
+const tenantError = ref('');
+const summaryState = computed(() =>
+  tenantSummaryState({ summary: tenantSummary.value, loading: tenantLoading.value, failed: tenantFailed.value }, userStore.userInfo),
+);
+const summaryTags = computed(() => tenantSummaryTags(tenantSummary.value));
+const summaryCurrentName = computed(() => {
+  const view = resolveCurrentTenant(tenantSummary.value, userStore.userInfo);
+  if (view.isAdminConsole) {
+    const isSystem = tenantSummary.value?.isSystemAdmin === true || userStore.userInfo?.isSystemAdmin === true;
+    return isSystem ? t('layout.tenant.admin') : '-';
+  }
+  return view.name || '-';
+});
+
+async function loadTenantSummary() {
+  tenantLoading.value = true;
+  tenantFailed.value = false;
+  tenantError.value = '';
+  try {
+    tenantSummary.value = await fetchTenants();
+  } catch (ex) {
+    tenantSummary.value = null;
+    // 401 由全局统一跳登录，摘要内不再提示
+    if (!isUnauthorizedError(ex)) {
+      tenantFailed.value = true;
+      tenantError.value = tenantErrorMessage(ex, t('tenant.loadFailed'));
+    }
+  } finally {
+    tenantLoading.value = false;
+  }
+}
 
 const form = reactive({
   name: '',
@@ -230,7 +303,10 @@ async function save() {
   }
 }
 
-onMounted(load);
+onMounted(() => {
+  void load();
+  void loadTenantSummary();
+});
 </script>
 
 <style scoped>
@@ -264,6 +340,40 @@ onMounted(load);
 }
 .profile-alert {
   margin-bottom: 12px;
+}
+.tenant-summary {
+  margin-top: 8px;
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: var(--color-fill-2);
+}
+.tenant-summary-head,
+.tenant-summary-current {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.tenant-summary-head {
+  justify-content: space-between;
+}
+.tenant-summary-title {
+  font-weight: 600;
+}
+.tenant-summary-label {
+  font-size: 12px;
+  color: var(--color-text-3);
+}
+.tenant-summary-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+.tenant-summary-error {
+  margin-top: 8px;
+  font-size: 12px;
+  color: rgb(var(--danger-6));
 }
 .avatar-block {
   display: flex;

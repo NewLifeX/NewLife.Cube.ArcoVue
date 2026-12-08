@@ -7,6 +7,8 @@ import { defineConfig } from '@playwright/test';
  */
 export default defineConfig({
   testDir: './tests/mock',
+  // my-tenants / menu-searchable 由 playwright.my-tenants.config.ts 专用配置运行（需 E2E_MOCK_BASE_URL）
+  testIgnore: ['**/my-tenants.spec.ts', '**/menu-searchable.spec.ts'],
   fullyParallel: false,
   workers: 1,
   retries: 0,

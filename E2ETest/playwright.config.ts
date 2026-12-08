@@ -4,6 +4,8 @@ const baseURL = process.env.E2E_BASE_URL || 'http://localhost:7116';
 
 export default defineConfig({
   testDir: './tests',
+  // tests/mock 下的用例使用各自的 mock 配置（playwright.mock.config.ts / playwright.my-tenants.config.ts）
+  testIgnore: ['**/mock/**'],
   // 用例会写入演示库数据，串行执行避免互相干扰
   fullyParallel: false,
   workers: 1,

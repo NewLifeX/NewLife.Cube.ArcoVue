@@ -4,6 +4,9 @@ import {
   breadcrumbOf,
   filterMenus,
   filterVisibleMenus,
+  findMenuChain,
+  findPageMenu,
+  isSearchableMenu,
   matchMenu,
   menuTarget,
   normalizeMenuUrl,
@@ -100,5 +103,79 @@ describe('菜单渲染与搜索', () => {
 
   it('面包屑跳过根节点', () => {
     expect(breadcrumbOf([menus[0], ...(menus[0].children as MenuItem[])])).toEqual(['班级', '学生']);
+  });
+});
+
+describe('菜单搜索 searchable 规则', () => {
+  const node = (id: number, displayName: string, url: string, extra: Record<string, unknown> = {}) =>
+    ({ id, name: `M${id}`, displayName, parentId: 0, url, visible: true, children: [], ...extra }) as unknown as MenuItem;
+
+  it('只排除显式 searchable=false，true 与未标记仍可搜索', () => {
+    const list = [
+      node(1, '租户成员', '/Admin/TenantUser', { searchable: false }),
+      node(2, '显式可搜', '/Admin/Enabled', { searchable: true }),
+      node(3, '未标记', '/Admin/Legacy'),
+    ];
+    expect(isSearchableMenu(list[0])).toBe(false);
+    expect(isSearchableMenu(list[1])).toBe(true);
+    expect(isSearchableMenu(list[2])).toBe(true);
+    expect(searchMenuItems(list, '/Admin').map((item) => item.id)).toEqual([2, 3]);
+    expect(searchMenuItems(list, '租户成员')).toEqual([]);
+    expect(filterMenus(list, 'TenantUser')).toEqual([]);
+  });
+
+  it('父节点显式禁搜不株连未标记的子菜单，且禁搜节点仍可用于页头与路由匹配', () => {
+    const tree = [
+      node(1, '分组', '/Admin/Group', {
+        searchable: false,
+        children: [node(2, '可搜子页', '/Admin/Group/Child', { parentId: 1 })],
+      }),
+    ];
+    expect(searchMenuItems(tree, 'Group').map((item) => item.id)).toEqual([2]);
+    expect(findPageMenu(tree, '/Admin/Group')?.id).toBe(1);
+    expect(findMenuChain(tree, '/Admin/Group').map((item) => item.id)).toEqual([1]);
+  });
+
+  it('filterMenus 父节点命中时也剔除禁搜子节点，禁搜节点仅在仍有可搜后代时作为祖先保留', () => {
+    const tree = [
+      node(1, '分组', '/Admin/Group', {
+        children: [
+          node(2, '禁搜子页', '/Admin/Group/Off', { parentId: 1, searchable: false }),
+          node(3, '普通子页', '/Admin/Group/On', { parentId: 1 }),
+          node(4, '禁搜目录', '', {
+            parentId: 1,
+            searchable: false,
+            children: [node(5, '目录下可搜', '/Admin/Group/Deep', { parentId: 4 }), node(6, '目录下禁搜', '/Admin/Group/DeepOff', { parentId: 4, searchable: false })],
+          }),
+        ],
+      }),
+      node(7, '全禁搜分组', '/Admin/AllOff', {
+        children: [node(8, '禁搜', '/Admin/AllOff/Child', { parentId: 7, searchable: false })],
+      }),
+    ];
+
+    const [group] = filterMenus(tree, '分组');
+    expect(group.id).toBe(1);
+    const kids = (group.children ?? []) as MenuItem[];
+    expect(kids.map((item) => item.id)).toEqual([3, 4]);
+    expect((kids[1].children ?? []).map((item) => item.id)).toEqual([5]);
+
+    const all = filterMenus(tree, '全禁搜分组');
+    expect(all.map((item) => item.id)).toEqual([7]);
+    expect(all[0].children).toEqual([]);
+    // 没有命中的子节点时同样不会带回禁搜子菜单
+    expect(filterMenus(tree, '禁搜子页')).toEqual([]);
+  });
+
+  it('快捷入口排除显式禁搜的根菜单，隐藏但未标记的菜单行为不变', () => {
+    const list = [
+      node(1, '禁搜根', '/Admin/Off', { searchable: false }),
+      node(2, '隐藏未标记', '/Admin/Hidden', { visible: false }),
+      node(3, '普通根', '/Admin/On'),
+    ];
+    expect(quickLinks(list).map((item) => item.id)).toEqual([2, 3]);
+    expect(quickLinks(list, 'Off')).toEqual([]);
+    // 隐藏菜单仍在菜单树中，页头匹配不受搜索开关影响
+    expect(findPageMenu(list, '/Admin/Off')?.id).toBe(1);
   });
 });

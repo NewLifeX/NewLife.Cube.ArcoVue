@@ -16,6 +16,24 @@
         </a-space>
       </template>
 
+      <!-- SPA-49r：整菜单快捷操作（全部 / 只读 / 清空） -->
+      <div class="bulk-bar" data-testid="permission-bulk">
+        <a-space wrap>
+          <a-button size="small" :disabled="!roleId || !bulkEnabled.all" data-testid="permission-bulk-all" @click="applyBulkToAll('all')">
+            {{ t('permission.grantAll') }}
+          </a-button>
+          <a-button size="small" :disabled="!roleId || !bulkEnabled.read" data-testid="permission-bulk-read" @click="applyBulkToAll('read')">
+            {{ t('permission.grantReadOnly') }}
+          </a-button>
+          <a-button size="small" status="danger" :disabled="!roleId || !bulkEnabled.none" data-testid="permission-bulk-none" @click="applyBulkToAll('none')">
+            {{ t('permission.revokeAll') }}
+          </a-button>
+        </a-space>
+        <span v-if="restricted" class="restricted-hint" data-testid="permission-restricted">
+          {{ t('permission.restrictedHint') }}
+        </span>
+      </div>
+
       <a-alert class="hint" type="info" show-icon :title="t('勾选菜单与权限位。父级勾选会同步到所有子菜单；部分勾选显示为半选。')" />
 
       <a-spin :loading="loading" style="width: 100%">
@@ -38,6 +56,7 @@
             <a-checkbox
               :model-value="hasFlag(record.id, flag.value)"
               :indeterminate="isIndeterminate(record, flag.value)"
+              :disabled="!canToggle(record, flag.value)"
               @change="(checked: any) => toggle(record, flag.value, !!checked)"
             />
           </template>
@@ -53,19 +72,22 @@ import { Message } from '@arco-design/web-vue';
 import { IconDown } from '@arco-design/web-vue/es/icon';
 import cubeApi from '@/api';
 import { t } from '@/utils/i18n';
+import {
+  applyBulk,
+  bulkAvailability,
+  canToggleFlag,
+  toPermissionString,
+  type PermissionBulkKind,
+  type PermissionMenuNode,
+} from '@/utils/permission';
 
 interface PermissionFlagItem {
   value: number;
   name: string;
 }
 
-interface PermissionNode {
-  id: number;
-  name: string;
-  displayName?: string;
+interface PermissionNode extends PermissionMenuNode {
   flags?: PermissionFlagItem[];
-  granted?: number;
-  children?: PermissionNode[];
   depth?: number;
 }
 
@@ -83,6 +105,8 @@ const saving = ref(false);
 const tree = ref<PermissionNode[]>([]);
 /** 角色对各菜单的授权位 */
 const grants = reactive<Map<number, number>>(new Map());
+/** 受限模式（租户管理员）：只能改动自己拥有的权限位 */
+const restricted = ref(false);
 
 const flagNames = computed(() => {
   const map = new Map<number, string>();
@@ -161,6 +185,32 @@ function toggle(node: PermissionNode, flag: number, checked: boolean) {
   grants.set(node.id, grants.get(node.id) ?? 0);
 }
 
+/** 受限模式下该位是否可改（未拥有的位置灰，不给点） */
+function canToggle(node: PermissionNode, flag: number): boolean {
+  return canToggleFlag({ ...node, granted: grants.get(node.id) ?? node.granted ?? 0 }, flag, restricted.value);
+}
+
+/** 批量操作按钮的可用性（整树都无从改动时禁用，避免点了没反应） */
+const bulkEnabled = computed(() =>
+  bulkAvailability(
+    tree.value.map((node) => ({ ...node, granted: grants.get(node.id) ?? node.granted ?? 0 })),
+    restricted.value,
+  ),
+);
+
+/**
+ * 整菜单快捷操作：全部 / 只读 / 清空。
+ *
+ * 逐节点计算新掩码后写回 `grants`，受限节点只改动自己拥有的位。
+ *
+ * @param kind 操作类型
+ */
+function applyBulkToAll(kind: PermissionBulkKind) {
+  if (!roleId.value) return;
+  const merged = tree.value.map((node) => ({ ...node, granted: grants.get(node.id) ?? node.granted ?? 0 }));
+  for (const [id, mask] of applyBulk(merged, kind, restricted.value)) grants.set(id, mask);
+}
+
 async function loadRoles() {
   rolesLoading.value = true;
   try {
@@ -181,6 +231,8 @@ async function loadTree() {
     const res = await cubeApi.client.get('/api/Admin/Role/PermissionTree', { params: { roleId: roleId.value } });
     const data = res.data?.data ?? res.data ?? {};
     tree.value = data.tree ?? [];
+    // 受限标记（SPA-49r）：租户管理员只能改动自己拥有的权限位
+    restricted.value = data.restricted === true || data.restricted === 'true';
     grants.clear();
     for (const node of flatten(tree.value)) grants.set(node.id, Number(node.granted ?? 0));
   } catch (ex) {
@@ -194,10 +246,8 @@ async function save() {
   if (!roleId.value) return;
   saving.value = true;
   try {
-    const permission = flatten(tree.value)
-      .map((node) => `${node.id}#${grants.get(node.id) ?? 0}`)
-      .filter((item) => !item.endsWith('#0'))
-      .join(',');
+    // 权限串格式与 MVC SetPermission 一致：`资源ID#权限位`，逗号分隔，0 位不提交
+    const permission = toPermissionString(grants);
     const res = await cubeApi.client.post('/api/Admin/Role/SavePermission', { roleId: roleId.value, permission });
     if (res.data?.code && res.data.code !== 0) throw new Error(res.data.message || t('保存失败'));
     Message.success(t('admin.permission.saved'));
@@ -221,6 +271,17 @@ onMounted(async () => {
 }
 .hint {
   margin-bottom: 12px;
+}
+.bulk-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.restricted-hint {
+  color: var(--color-text-3);
+  font-size: 12px;
 }
 .tree-mark {
   font-size: 12px;

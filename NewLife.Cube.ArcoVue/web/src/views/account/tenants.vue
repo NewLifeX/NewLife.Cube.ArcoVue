@@ -56,21 +56,27 @@
                 </template>
               </a-table-column>
               <a-table-column :title="t('tenant.joinedAt')" data-index="joinTimeText" />
-              <a-table-column :title="t('tenant.actions')" :width="120" fixed="right">
+              <a-table-column :title="t('tenant.actions')" :width="200" fixed="right">
                 <template #cell="{ record }">
-                  <span v-if="record.isCurrent" class="tenant-muted">{{ t('tenant.current') }}</span>
-                  <a-button
-                    v-else-if="record.canSwitch"
-                    type="primary"
-                    size="small"
-                    :loading="switching === record.tenantId"
-                    :disabled="switching !== null"
-                    :data-testid="'tenant-switch-' + record.tenantId"
-                    @click="onSwitch(record.tenantId)"
-                  >
-                    {{ t('tenant.switch') }}
-                  </a-button>
-                  <span v-else class="tenant-muted" :data-testid="'tenant-locked-' + record.tenantId">{{ t('tenant.cannotSwitch') }}</span>
+                  <a-space size="mini" wrap>
+                    <a-button
+                      v-if="!record.isCurrent && record.canSwitch"
+                      type="primary"
+                      size="small"
+                      :loading="switching === record.tenantId"
+                      :disabled="switching !== null"
+                      :data-testid="'tenant-switch-' + record.tenantId"
+                      @click="onSwitch(record.tenantId)"
+                    >
+                      {{ t('tenant.switch') }}
+                    </a-button>
+                    <span v-else-if="record.isCurrent" class="tenant-muted">{{ t('tenant.current') }}</span>
+                    <span v-else class="tenant-muted" :data-testid="'tenant-locked-' + record.tenantId">{{ t('tenant.cannotSwitch') }}</span>
+                    <!-- SPA-63r：租户列表行必须有进入成员管理的入口 -->
+                    <a-link :data-testid="'tenant-members-' + record.tenantId" @click="openMembers(record.tenantId)">
+                      {{ t('tenantMember.manage') }}
+                    </a-link>
+                  </a-space>
                 </template>
               </a-table-column>
             </template>
@@ -149,6 +155,12 @@ async function load() {
   } finally {
     loading.value = false;
   }
+}
+
+/** 进入该租户的成员管理（SPA-63r）：带 tenantId 查询参数，页面据此加载成员 */
+function openMembers(tenantId: number) {
+  if (!Number.isFinite(tenantId) || tenantId <= 0) return;
+  void router.push({ path: '/admin/tenant-members', query: { tenantId: String(tenantId) } });
 }
 
 async function onSwitch(tenantId: number) {

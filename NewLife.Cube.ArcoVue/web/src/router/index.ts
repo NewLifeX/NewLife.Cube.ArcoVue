@@ -96,6 +96,20 @@ const routes: RouteRecordRaw[] = [
         meta: { title: t('角色权限') },
       },
       {
+        // 租户成员管理（SPA-63r）：从租户列表行进入，地址带 ?tenantId=
+        path: 'admin/tenant-members',
+        name: 'TenantMembers',
+        component: () => import('@/views/admin/tenant-members.vue'),
+        meta: { title: t('tenantMember.title', '') },
+      },
+      {
+        // 也接受后端菜单可能使用的 /Admin/TenantUser/Manage 路径
+        path: 'Admin/TenantUser/Manage',
+        name: 'TenantMembersLegacy',
+        component: () => import('@/views/admin/tenant-members.vue'),
+        meta: { title: t('tenantMember.title', '') },
+      },
+      {
         path: 'admin/files',
         name: 'Files',
         component: () => import('@/views/admin/files.vue'),

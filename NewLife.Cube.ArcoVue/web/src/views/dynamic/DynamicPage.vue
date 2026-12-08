@@ -173,8 +173,8 @@
         <div v-if="selectable && selectedKeys.length" class="batch-bar">
           <span class="batch-text">{{ t('list.toolbar.selected', selectedKeys.length) }}</span>
           <a-space wrap>
-            <a-button v-if="showEdit && enableField" size="small" @click="batchSetEnabled(true)">{{ t('批量启用') }}</a-button>
-            <a-button v-if="showEdit && enableField" size="small" @click="batchSetEnabled(false)">{{ t('批量停用') }}</a-button>
+            <a-button v-if="canToggleEnable" size="small" @click="batchSetEnabled(true)">{{ t('批量启用') }}</a-button>
+            <a-button v-if="canToggleEnable" size="small" @click="batchSetEnabled(false)">{{ t('批量停用') }}</a-button>
             <a-button v-if="isUserPage && showEdit" size="small" @click="openRoleAssign">{{ t('分配角色') }}</a-button>
             <a-button v-for="item in batchToolbar" :key="'batch-' + item.name" size="small" @click="runToolbarItem(item)">
               {{ item.displayName || item.name }}
@@ -437,7 +437,7 @@
 <script setup lang="ts">
 import { computed, h, markRaw, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { Input, Message, Modal } from '@arco-design/web-vue';
+import { Input, Message, Modal, Switch } from '@arco-design/web-vue';
 import {
   IconDelete,
   IconDown,
@@ -708,10 +708,18 @@ const batchToolbar = computed(() =>
   ),
 );
 
+/** 是否为可启停的布尔字段：字段名 Enable/Enabled/IsEnabled，且类型为 Boolean */
+function isEnableField(field: DataField): boolean {
+  return (
+    ['enable', 'enabled', 'isenabled'].includes((field.name ?? '').toLowerCase()) && (field.typeName ?? '').toLowerCase() === 'boolean'
+  );
+}
+
 /** 可批量启停的布尔字段（Enable/Enabled/IsEnabled） */
-const enableField = computed(() =>
-  allListFields.value.find((field) => ['enable', 'enabled', 'isenabled'].includes((field.name ?? '').toLowerCase()) && (field.typeName ?? '').toLowerCase() === 'boolean'),
-);
+const enableField = computed(() => allListFields.value.find((field) => isEnableField(field)));
+
+/** 行内启停可用：可编辑、页面非只读、字段非只读、租户作用域已就绪 */
+const canToggleEnable = computed(() => canEdit.value && scopedActionsReady.value && enableField.value?.readOnly !== true);
 
 /** 删除全部：必须有业务查询条件（排序不算），后端也会二次校验 */
 const canDeleteAll = computed(() => showDelete.value && Object.keys(businessConditionsOf(currentQuery())).length > 0);
@@ -955,6 +963,17 @@ function cellRender(column: { dataIndex?: string }, record: Record<string, unkno
   if (isIconField(field) && value) {
     const icon = resolveIconComponent(String(value));
     return h('span', { class: 'cell-icon' }, [icon ? h(icon) : null, h('span', String(value))]);
+  }
+
+  // 行内启停：仅 Enable 布尔列渲染为开关，只读/无权限时禁用，其它布尔列保持原展示
+  if (isEnableField(field)) {
+    return h(Switch, {
+      modelValue: value === true || value === 1 || value === '1' || value === 'true' || value === 'True',
+      size: 'small',
+      disabled: !canToggleEnable.value || isDeletedRow(record),
+      loading: togglingRowKey.value === String(readRowId(record)),
+      onChange: (checked: string | number | boolean) => void toggleRowEnabled(record, field, checked === true),
+    });
   }
 
   // 多选（枚举多选 / 数据源多选）：用标签展示
@@ -1539,45 +1558,68 @@ function handleBatchDelete() {
   trackConfirmModal(modal);
 }
 
-/** 批量启用/停用：逐条 PUT，最多 100 条，避免误操作打爆接口 */
+/** 行内启停：只 PUT 主键 + Enable，成功后刷新列表 */
+const togglingRowKey = ref<string>('');
+
+async function toggleRowEnabled(row: Record<string, unknown>, field: DataField, enabled: boolean) {
+  if (!canToggleEnable.value) return;
+  if (!rowBelongsToScope(row)) {
+    Message.warning(t('list.scopeChanged'));
+    return;
+  }
+  const id = readRowId(row);
+  if (id == null) return;
+  const rowKey = String(id);
+  if (togglingRowKey.value) return;
+  const snapshot = tenantScope.snapshot();
+  const type = typePath.value;
+  togglingRowKey.value = rowKey;
+  try {
+    await cubeApi.client.request({
+      url: `${type}/${encodeURIComponent(rowKey)}`,
+      method: 'put',
+      data: { [state.pkField]: id, [field.name]: enabled },
+      params: tenantParam(snapshot) ?? {},
+    });
+    if (!tenantScope.isCurrent(snapshot)) return;
+    Message.success(enabled ? t('启用成功') : t('停用成功'));
+    await loadData();
+  } catch (ex) {
+    if (tenantScope.isCurrent(snapshot)) Message.error(ex instanceof Error ? ex.message : t('操作失败'));
+  } finally {
+    if (togglingRowKey.value === rowKey) togglingRowKey.value = '';
+  }
+}
+
+/** 批量启用/停用：一次 POST {type}/enableSelect|disableSelect，keys 为逗号分隔主键 */
 async function batchSetEnabled(enabled: boolean) {
   if (!scopedActionsReady.value) return;
   const field = enableField.value;
   if (!field || !selectedKeys.value.length) return;
   const captured = createScopedAction(selectedKeys.value);
-  if (captured.keys.length > 100) {
-    Message.warning(t('单次最多批量操作 100 条，请缩小选择范围'));
-    return;
-  }
   const label = enabled ? t('启用') : t('停用');
   const modal = Modal.confirm({
     title: t('批量{0}', label),
     content: t('确认{0}选中的 {1} 条记录？', label, captured.keys.length),
     onBeforeOk: async () => {
       if (!tenantScope.isCurrent(captured)) return false;
-      let ok = 0;
-      let fail = 0;
-      for (const id of captured.keys) {
-        // 批处理每次请求前重新校验，切换租户后不再向新租户转发旧操作
-        if (!tenantScope.isCurrent(captured)) break;
-        try {
-          await cubeApi.client.request({
-            url: `${captured.type}/${encodeURIComponent(String(id))}`,
-            method: 'put',
-            data: { [state.pkField]: id, [field.name]: enabled },
-            params: tenantParam(captured) ?? {},
-          });
-          ok += 1;
-        } catch {
-          fail += 1;
-        }
+      try {
+        const res = await cubeApi.client.request({
+          url: `${captured.type}/${enabled ? 'enableSelect' : 'disableSelect'}`,
+          method: 'post',
+          data: { keys: captured.keys.join(',') },
+          params: tenantParam(captured) ?? {},
+        });
+        if (!tenantScope.isCurrent(captured)) return false;
+        Message.success(res.data?.message || t('{0}完成：{1} 条', label, captured.keys.length));
+        selectedKeys.value = [];
+        await loadData();
+        return true;
+      } catch (ex) {
+        if (!tenantScope.isCurrent(captured)) return false;
+        Message.error(ex instanceof Error ? ex.message : t('{0}失败：共 {1} 条', label, captured.keys.length));
+        return false;
       }
-      if (!tenantScope.isCurrent(captured)) return false;
-      if (fail) Message.warning(t('{0}完成：成功 {1} 条，失败 {2} 条', label, ok, fail));
-      else Message.success(t('{0}完成：{1} 条', label, ok));
-      selectedKeys.value = [];
-      await loadData();
-      return true;
     },
   });
   trackConfirmModal(modal);

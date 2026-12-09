@@ -7,23 +7,14 @@
  * - 后端行数据可能按 camelCase（`{ id, name }`）或 PascalCase（`{ Id, Name }`）下发，取值一律大小写不敏感。
  */
 
+import { extractMapRows, isUserProvider as isUserProviderShared, toMapOption as toMapOptionShared } from '@newlifex/cube';
+
 /** 一个下拉选项 */
 export interface RemoteOption {
   /** 提交值（关联键） */
   value: number | string;
   /** 显示文本（显示名） */
   label: string;
-}
-
-/** 从行对象取键值，兼容大小写差异 */
-function pick(row: Record<string, unknown> | null | undefined, name: string | undefined): unknown {
-  if (!row || !name) return undefined;
-  if (name in row) return row[name];
-  const lower = name.toLowerCase();
-  for (const key of Object.keys(row)) {
-    if (key.toLowerCase() === lower) return row[key];
-  }
-  return undefined;
 }
 
 /**
@@ -48,13 +39,10 @@ export function resolveLabelKey(row: Record<string, unknown> | null | undefined,
   return undefined;
 }
 
-/** 是否为可用的关联键值 */
-function isUsableKey(value: unknown): value is number | string {
-  return value !== undefined && value !== null && value !== '';
-}
-
 /**
- * 把关联表行转换成下拉选项。
+ * 关联行转下拉选项。
+ *
+ * 键与显示字段的归一走共享包（键取 `keyName`，取不到回落 Id；显示字段逐级退回）。
  *
  * @param row 关联表行
  * @param keyName `mapProvider.key`，缺省 Id
@@ -67,13 +55,20 @@ export function toRemoteOption(
   display = 'Name',
 ): RemoteOption | null {
   if (!row) return null;
-  const raw = pick(row, keyName) ?? pick(row, 'Id') ?? pick(row, 'id');
-  if (!isUsableKey(raw)) return null;
+  const one = toMapOptionShared({ key: keyName, display }, row);
+  return one ? { value: one.value, label: one.label } : null;
+}
 
-  const labelKey = resolveLabelKey(row, display);
-  // 显示名缺失时退回主键，保证不出现「undefined」；但提交值始终是关联键
-  const label = labelKey === undefined ? raw : (pick(row, labelKey) ?? raw);
-  return { value: raw, label: String(label) };
+/**
+ * 是否为用户实体（走 `/Cube/UserSearch` 专用检索）。
+ *
+ * 判定已上收到 `@newlifex/cube`。
+ *
+ * @param provider 关联表信息
+ * @returns 用户实体返回 true
+ */
+export function isUserProvider(provider: { entity?: string } | null | undefined): boolean {
+  return isUserProviderShared(provider);
 }
 
 /**
@@ -102,18 +97,11 @@ export function entityApiPath(entity: string | undefined, area: string | undefin
 /**
  * 解包实体列表响应。
  *
- * 后端返回 `{code:0,data:[…]}`；也兼容裸数组与再包一层 `data` 的形状。
+ * 实现已上收到 `@newlifex/cube`，兼容信封与裸数组。
  *
  * @param payload 响应体
  * @returns 行数组
  */
 export function readEntityRows(payload: unknown): Record<string, unknown>[] {
-  if (Array.isArray(payload)) return payload as Record<string, unknown>[];
-  if (!payload || typeof payload !== 'object') return [];
-  const data = (payload as { data?: unknown }).data;
-  if (Array.isArray(data)) return data as Record<string, unknown>[];
-  if (data && typeof data === 'object' && Array.isArray((data as { data?: unknown }).data)) {
-    return (data as { data: Record<string, unknown>[] }).data;
-  }
-  return [];
+  return extractMapRows(payload);
 }

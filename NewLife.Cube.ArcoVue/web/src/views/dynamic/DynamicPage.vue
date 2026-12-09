@@ -926,7 +926,7 @@ function withMinColumnWidth(field: DataField): number | undefined {
  * 列的宽度区间（SPA-21s）。
  *
  * @param field 列字段元数据
- * @returns 声明了 minWidth / columnMaxWidth 时的区间；未声明返回 null
+ * @returns 声明了 minWidth / maxWidth 时的区间；未声明返回 null
  */
 function columnWidthRangeOf(field: DataField): { minWidth: number; maxWidth: number } | null {
   return resolveColumnWidthRange(field, 100);

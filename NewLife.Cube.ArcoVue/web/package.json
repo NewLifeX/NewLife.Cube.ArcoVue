@@ -16,7 +16,7 @@
     "vue-router": "^5.6.1",
     "pinia": "^4.1.0",
     "@arco-design/web-vue": "^2.59.0",
-    "@newlifex/cube": "0.2.0",
+    "@newlifex/cube": "0.3.0",
     "echarts": "^6.1.0",
     "marked": "^18.4.0"
   },

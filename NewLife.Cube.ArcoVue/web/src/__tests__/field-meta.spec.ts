@@ -7,7 +7,7 @@ import {
   isMappedField,
   isNumericField,
   itemTypeOf,
-  readColumnMaxWidth,
+  readMaxWidth,
   readFieldWidth,
   readMapProvider,
   readMetaKey,
@@ -46,16 +46,16 @@ describe('resolveColumnWidthRange（SPA-21s）', () => {
   });
 
   it('同时声明最小与最大时按区间', () => {
-    expect(resolveColumnWidthRange(field({ minWidth: 120, columnMaxWidth: 320 }))).toEqual({ minWidth: 120, maxWidth: 320 });
+    expect(resolveColumnWidthRange(field({ minWidth: 120, maxWidth: 320 }))).toEqual({ minWidth: 120, maxWidth: 320 });
   });
 
   it('只声明最大时最小取兜底宽度，不会比原列更窄', () => {
-    expect(resolveColumnWidthRange(field({ ColumnMaxWidth: 240 }), 100)).toEqual({ minWidth: 100, maxWidth: 240 });
+    expect(resolveColumnWidthRange(field({ MaxWidth: 240 }), 100)).toEqual({ minWidth: 100, maxWidth: 240 });
   });
 
   it('只声明最小时等价固定宽度，最大小于最小时以最小为准', () => {
     expect(resolveColumnWidthRange(field({ minWidth: 200 }))).toEqual({ minWidth: 200, maxWidth: 200 });
-    expect(resolveColumnWidthRange(field({ minWidth: 300, columnMaxWidth: 120 }))).toEqual({ minWidth: 300, maxWidth: 300 });
+    expect(resolveColumnWidthRange(field({ minWidth: 300, maxWidth: 120 }))).toEqual({ minWidth: 300, maxWidth: 300 });
   });
 });
 
@@ -101,16 +101,16 @@ describe('列宽上限落到单元格（SPA-21s）', () => {
     ['CreateTime', 90, 160],
   ];
 
-  it('读取 columnMaxWidth；未声明返回 undefined', () => {
-    expect(readColumnMaxWidth(field({ columnMaxWidth: 640 }))).toBe(640);
-    expect(readColumnMaxWidth(field({ ColumnMaxWidth: 220 }))).toBe(220);
-    expect(readColumnMaxWidth(field({}))).toBeUndefined();
-    expect(readColumnMaxWidth(field({ columnMaxWidth: 0 }))).toBeUndefined();
+  it('读取 maxWidth；未声明返回 undefined', () => {
+    expect(readMaxWidth(field({ maxWidth: 640 }))).toBe(640);
+    expect(readMaxWidth(field({ MaxWidth: 220 }))).toBe(220);
+    expect(readMaxWidth(field({}))).toBeUndefined();
+    expect(readMaxWidth(field({ maxWidth: 0 }))).toBeUndefined();
   });
 
   it('四组真实区间都能解析出上下限', () => {
     for (const [name, min, max] of logFields) {
-      expect(resolveColumnWidthRange(field({ name, minWidth: min, columnMaxWidth: max }))).toEqual({
+      expect(resolveColumnWidthRange(field({ name, minWidth: min, maxWidth: max }))).toEqual({
         minWidth: min,
         maxWidth: max,
       });
@@ -119,7 +119,7 @@ describe('列宽上限落到单元格（SPA-21s）', () => {
 
   it('声明上限的列产出可落到单元格的样式类名，上限值可直接读出', () => {
     for (const [, , max] of logFields) {
-      const parsed = field({ columnMaxWidth: max });
+      const parsed = field({ maxWidth: max });
       // 类名带上限值，便于 CSS 按档位命中（Arco colgroup 本身不支持 max-width）
       expect(cellWidthClassOf(parsed)).toBe(columnWidthClass(max));
       expect(columnWidthClass(220)).toBe('cube-col-max-220');

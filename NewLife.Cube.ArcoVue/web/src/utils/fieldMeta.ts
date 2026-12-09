@@ -52,7 +52,7 @@ export function readMetaKey<T = unknown>(source: unknown, name: string): T | und
  * 读取字段的正数像素宽度。非法值（0、负数、非数字、字符串非数字）一律视为未声明。
  *
  * @param field 字段元数据
- * @param key 宽度键名（minWidth / columnMaxWidth / width）
+ * @param key 宽度键名（minWidth / maxWidth / width）
  * @returns 正数宽度；未声明时返回 undefined
  */
 export function readFieldWidth(field: DataField, key: string): number | undefined {
@@ -80,7 +80,7 @@ export function resolveColumnWidthRange(
   fallbackMin = 100,
 ): { minWidth: number; maxWidth: number } | null {
   const min = readFieldWidth(field, 'minWidth');
-  const max = readFieldWidth(field, 'columnMaxWidth');
+  const max = readFieldWidth(field, 'maxWidth');
   if (min === undefined && max === undefined) return null;
 
   const lower = min !== undefined ? min : Math.min(fallbackMin, max!);
@@ -134,20 +134,20 @@ export function columnWidthClass(maxWidth: number): string {
  * @param field 字段元数据
  * @returns 正数上限或 undefined
  */
-export function readColumnMaxWidth(field: DataField): number | undefined {
-  return readFieldWidth(field, 'columnMaxWidth');
+export function readMaxWidth(field: DataField): number | undefined {
+  return readFieldWidth(field, 'maxWidth');
 }
 
 /**
  * 字段在表格里应附加的宽度样式类名（SPA-21s）。
  *
- * 声明了 `columnMaxWidth` 的列以该类名给单元格加上限；未声明返回 undefined，列保持原样。
+ * 声明了 `maxWidth` 的列以该类名给单元格加上限；未声明返回 undefined，列保持原样。
  *
  * @param field 列字段元数据
  * @returns 样式类名，如 `cube-col-max-640`；未声明上限时返回 undefined
  */
 export function cellWidthClassOf(field: DataField): string | undefined {
-  const max = readColumnMaxWidth(field);
+  const max = readMaxWidth(field);
   return max === undefined ? undefined : columnWidthClass(max);
 }
 

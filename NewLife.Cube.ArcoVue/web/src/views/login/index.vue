@@ -220,6 +220,7 @@ import cubeApi from '@/api';
 import LanguageSwitch from '@/components/LanguageSwitch.vue';
 import { useAppStore } from '@/stores/app';
 import { t } from '@/utils/i18n';
+import type { LoginTenantFields } from '@/utils/tenantDenied';
 import { saveTenant } from '@/utils/tenant';
 import { resolveLoginRedirect } from '@/utils/redirect';
 
@@ -294,7 +295,8 @@ const forgotEnabled = computed(() => smsEnabled.value || mailEnabled.value);
 const enableTenant = computed(() => loginConfig.value?.enableTenant === true);
 // 已开启「登录页显示租户」且解析到租户时提示，避免用户进到默认租户而毫不知情
 const tenantTip = computed(() => {
-  const cfg = loginConfig.value;
+  // 共享包类型尚未含租户字段，按后端契约断言（见 utils/tenantDenied）
+  const cfg = loginConfig.value as (typeof loginConfig.value & LoginTenantFields) | null;
   if (!cfg?.loginShowTenant || !cfg.tenantName) return '';
   return t('tenant.signingIn', cfg.tenantName);
 });

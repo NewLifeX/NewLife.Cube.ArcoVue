@@ -82,6 +82,8 @@
                 </div>
               </div>
             </a-form-item>
+            <!-- 多租户：明确告知正在登录哪个租户（后端已用 EnableTenant && LoginShowTenant 合成该开关） -->
+            <a-alert v-if="tenantTip" type="info" class="tenant-tip">{{ tenantTip }}</a-alert>
             <a-form-item v-if="enableTenant" :label="t('租户编码')">
               <a-input v-model="tenantCode" :placeholder="t('请输入租户编码')" allow-clear />
             </a-form-item>
@@ -290,6 +292,12 @@ const mailEnabled = computed(() => loginConfig.value?.login?.mail === true);
 const registerEnabled = computed(() => loginConfig.value?.register?.enabled === true);
 const forgotEnabled = computed(() => smsEnabled.value || mailEnabled.value);
 const enableTenant = computed(() => loginConfig.value?.enableTenant === true);
+// 已开启「登录页显示租户」且解析到租户时提示，避免用户进到默认租户而毫不知情
+const tenantTip = computed(() => {
+  const cfg = loginConfig.value;
+  if (!cfg?.loginShowTenant || !cfg.tenantName) return '';
+  return t('tenant.signingIn', cfg.tenantName);
+});
 const localLoginEnabled = computed(() => passwordEnabled.value || smsEnabled.value || mailEnabled.value);
 
 onMounted(async () => {

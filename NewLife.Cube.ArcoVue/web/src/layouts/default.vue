@@ -131,6 +131,7 @@
             </template>
           </a-dropdown>
         </div>
+        <div class="user-nav-slot"><UserNav /></div>
         <router-view />
       </a-layout-content>
     </a-layout>
@@ -180,6 +181,7 @@ import {
 import MenuTree from '@/components/MenuTree.vue';
 import MenuSearch from '@/components/MenuSearch.vue';
 import NotifyBell from '@/components/NotifyBell.vue';
+import UserNav from '@/components/UserNav.vue';
 import LanguageSwitch from '@/components/LanguageSwitch.vue';
 import ThemeSwitch from '@/components/ThemeSwitch.vue';
 import AiAssistant from '@/components/AiAssistant.vue';
@@ -593,6 +595,15 @@ onBeforeUnmount(() => window.removeEventListener('resize', syncResponsive));
 }
 .layout-content {
   padding: 16px;
+}
+.user-nav-slot {
+  margin: 0 16px;
+}
+.user-nav-slot:empty {
+  display: none;
+}
+.layout-content > .tab-strip:has(+ .user-nav-slot:not(:empty)) {
+  margin-bottom: 8px;
 }
 /* Arco 布局默认使用浅色菜单底色，深色主题下会露出白底，这里统一跟随主题 */
 .layout,

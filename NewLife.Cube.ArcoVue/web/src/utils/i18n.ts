@@ -289,6 +289,29 @@ const zhCN: Dict = {
   'tenantMember.needTenant': '缺少租户编号，请从租户列表的「成员管理」入口进入。',
   'tenantMember.addSuccess': '成员已加入',
   'tenantMember.removeConfirm': '确认将「{0}」移出该租户？',
+  // ── 用户导航 UserNav（2026-12-20）──
+  'userNav.aria': '用户导航',
+  'userNav.aria.admin': '用户导航（目标用户 #{0}）',
+  'userNav.profile': '资料',
+  'userNav.security': '账号安全',
+  'userNav.tenants': '我的租户',
+  'userNav.detail': '资料详情',
+  'userNav.connects': '关联账号',
+  'userNav.token': '令牌',
+  'userNav.oauth': 'OAuth 日志',
+  'userNav.log': '操作日志',
+  'userNav.notify': '通知记录',
+  'userNav.target': '查看用户',
+  'userNav.userId': '用户 #{0}',
+  'userNav.loading': '用户导航加载中',
+  // ── 用户资料详情（系统管理员查看用户）──
+  'userDetail.title': '资料详情',
+  'userDetail.forbidden': '仅系统管理员可查看其他用户的资料详情',
+  'userDetail.missing': '缺少用户编号',
+  'userDetail.missingHint': '地址需包含正整数 Id 或 userId',
+  'userDetail.loadFailed': '资料加载失败',
+  'userDetail.backList': '返回用户列表',
+  'userDetail.empty': '暂无详情字段',
 };
 
 const enUS: Dict = {
@@ -537,6 +560,29 @@ const enUS: Dict = {
   'tenantMember.needTenant': 'Tenant ID is missing. Open this page from the "Members" link on the tenant list.',
   'tenantMember.addSuccess': 'Member added',
   'tenantMember.removeConfirm': 'Remove "{0}" from this tenant?',
+  // ── UserNav (2026-12-20) ──
+  'userNav.aria': 'User navigation',
+  'userNav.aria.admin': 'User navigation (target user #{0})',
+  'userNav.profile': 'Profile',
+  'userNav.security': 'Account security',
+  'userNav.tenants': 'My tenants',
+  'userNav.detail': 'Profile details',
+  'userNav.connects': 'Linked accounts',
+  'userNav.token': 'Tokens',
+  'userNav.oauth': 'OAuth logs',
+  'userNav.log': 'Activity logs',
+  'userNav.notify': 'Notification records',
+  'userNav.target': 'Viewing user',
+  'userNav.userId': 'User #{0}',
+  'userNav.loading': 'Loading user navigation',
+  // ── User detail (admin viewing another user) ──
+  'userDetail.title': 'Profile details',
+  'userDetail.forbidden': 'Only system administrators can view profile details of other users',
+  'userDetail.missing': 'Missing user ID',
+  'userDetail.missingHint': 'The URL must include a positive integer Id or userId',
+  'userDetail.loadFailed': 'Failed to load profile details',
+  'userDetail.backList': 'Back to users',
+  'userDetail.empty': 'No detail fields',
 };
 
 const dictionaries: Record<string, Dict> = {

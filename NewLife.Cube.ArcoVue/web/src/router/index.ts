@@ -165,6 +165,13 @@ const routes: RouteRecordRaw[] = [
         meta: { title: t('系统工具') },
       },
       {
+        // 系统管理员查看指定用户：地址 /Admin/User/Detail?Id={id}（兼容 /Detail/{id}）
+        path: 'Admin/User/Detail/:id?',
+        name: 'UserDetail',
+        component: () => import('@/views/admin/user-detail.vue'),
+        meta: { title: t('userDetail.title') },
+      },
+      {
         path: ':type+',
         name: 'DynamicPage',
         component: () => import('@/views/dynamic/DynamicPage.vue'),

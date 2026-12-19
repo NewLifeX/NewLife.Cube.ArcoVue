@@ -45,6 +45,20 @@ const AI_ANSWER = [
   '> 建议按角色与部门维度继续下钻，定位长期未登录账号。',
 ].join('\n');
 
+const AI_ANSWER_EN = [
+  '## User data overview',
+  '',
+  'The current list holds **4** users with an average age of 30.3, all of them enabled.',
+  '',
+  '| Metric | Value |',
+  '| --- | --- |',
+  '| Users | 4 |',
+  '| Average age | 30.3 |',
+  '| Enabled ratio | 100% |',
+  '',
+  '> Tip: drill down by role and department to find accounts that have not signed in for a long time.',
+].join('\n');
+
 const log = (...args) => console.log('[shots]', ...args);
 
 async function settle(page, ms = 600) {
@@ -87,11 +101,13 @@ async function shotLogin(page, dir) {
 
 async function login(page) {
   await page.goto('/login');
-  await page.getByPlaceholder('请输入用户名').waitFor({ timeout: 30000 });
+  // 登录页会随界面语言变化：用结构选择器，避免写死中文占位符
+  const username = page.locator('.login-card input').first();
+  await username.waitFor({ timeout: 30000 });
   await settle(page, 700);
-  await page.getByPlaceholder('请输入用户名').fill('admin');
-  await page.getByPlaceholder('请输入密码').fill('admin');
-  await page.getByRole('button', { name: '登录' }).click();
+  await username.fill('admin');
+  await page.locator('.login-card input[type="password"]').first().fill('admin');
+  await page.locator('.login-card button[type="submit"]').first().click();
   await page.waitForURL('**/home', { timeout: 30000 });
   // 等“登录成功”提示消失、工作台图表完成首屏绘制
   await page.locator('.arco-message').first().waitFor({ state: 'hidden', timeout: 15000 }).catch(() => {});
@@ -156,12 +172,12 @@ async function enableAi(page) {
   }
 }
 
-async function mockAi(page) {
+async function mockAi(page, answer = AI_ANSWER) {
   await page.route('**/Ai/AiChat', async (route) => {
     const events = [
       { type: 'tool_call_start', toolCallId: 't1', name: 'query_data' },
       { type: 'tool_call_done', toolCallId: 't1', name: 'query_data', result: '{"count":4}' },
-      { type: 'content_delta', content: AI_ANSWER },
+      { type: 'content_delta', content: answer },
       { type: 'message_done' },
     ];
     await route.fulfill({
@@ -196,6 +212,7 @@ async function hideBrokenImages(page) {
 
 async function captureLanguage(browser, lang) {
   const dir = path.join(OUT_ROOT, lang);
+  const en = lang.toLowerCase().startsWith('en');
   fs.mkdirSync(dir, { recursive: true });
 
   const context = await browser.newContext({
@@ -221,7 +238,7 @@ async function captureLanguage(browser, lang) {
   const shots = [];
 
   await page.goto('/login');
-  await page.getByRole('button', { name: '登录' }).waitFor({ timeout: 30000 }).catch(() => {});
+  await page.locator('.login-card button[type="submit"]').first().waitFor({ timeout: 30000 }).catch(() => {});
   await settle(page, 900);
   shots.push(await shotLogin(page, dir));
 
@@ -233,30 +250,32 @@ async function captureLanguage(browser, lang) {
   await page.goto('/Admin/User');
   await page.locator('.arco-table-element').waitFor({ timeout: 30000 });
   await settle(page, 900);
-  // 隐藏噪声列，让演示表格收进一屏
-  await hideColumns(page, ['创建时间', '更新时间', '备注', '头像', '部门']);
-  await settle(page, 600);
+  // 隐藏噪声列，让演示表格收进一屏（英文界面列头随后端翻译变化，保留全部列）
+  if (!en) {
+    await hideColumns(page, ['创建时间', '更新时间', '备注', '头像', '部门']);
+    await settle(page, 600);
+  }
   shots.push(await shot(page, dir, 'list'));
 
   // 表单：打开新增弹窗并填入演示数据
-  await page.getByRole('button', { name: '新增' }).click();
+  await page.getByRole('button', { name: /^(新增|Add)$/ }).click();
   const formDialog = page.locator('.arco-modal.form-dialog');
   await formDialog.waitFor();
   await settle(page, 500);
-  await formDialog.getByPlaceholder('请输入名称').fill('陈小雨');
-  const sexSelect = formDialog.getByPlaceholder('请选择性别');
+  await formDialog.getByPlaceholder(/^(请输入名称|Enter Name)$/).fill('陈小雨');
+  const sexSelect = formDialog.getByPlaceholder(/^(请选择性别|Select Gender)$/);
   if (await sexSelect.isVisible().catch(() => false)) {
     await sexSelect.click();
-    const option = page.locator('.arco-select-option:visible').filter({ hasText: '女' }).first();
+    const option = page.locator('.arco-select-option:visible').filter({ hasText: en ? 'Female' : '女' }).first();
     if (await option.isVisible().catch(() => false)) await option.click();
     else await page.keyboard.press('Escape');
   }
   for (const [placeholder, value] of [
-    ['请输入密码', 'e2e12345'],
-    ['请输入昵称', '陈小雨'],
-    ['请输入年龄', '18'],
-    ['请输入邮件', 'e2e@example.com'],
-    ['请输入手机', '13800138000'],
+    [/^(请输入密码|Enter Password)$/, 'e2e12345'],
+    [/^(请输入昵称|Enter Nickname)$/, '陈小雨'],
+    [/^(请输入年龄|Enter Age)$/, '18'],
+    [/^(请输入邮件|Enter Mail)$/, 'e2e@example.com'],
+    [/^(请输入手机|Enter Mobile)$/, '13800138000'],
   ]) {
     const input = formDialog.getByPlaceholder(placeholder);
     if (await input.isVisible().catch(() => false)) await input.fill(value);
@@ -272,16 +291,27 @@ async function captureLanguage(browser, lang) {
   await settle(page, 900);
   shots.push(await shot(page, dir, 'user-center'));
 
+  // 用户导航：系统管理员查看指定用户的资料详情与六项上下文
+  await page.goto('/Admin/User/Detail?Id=1');
+  await page.locator('[data-testid="user-detail-card"]').waitFor({ timeout: 30000 });
+  await page.locator('[data-testid="user-nav"]').waitFor({ timeout: 10000 });
+  await settle(page, 900);
+  shots.push(await shot(page, dir, 'user-detail'));
+
   await enableAi(page);
-  await mockAi(page);
+  await mockAi(page, en ? AI_ANSWER_EN : AI_ANSWER);
   await page.goto('/home');
   await waitChart(page);
   await settle(page, 700);
   await page.locator('.ai-fab').click({ timeout: 20000 });
   await page.locator('.ai-panel').waitFor();
-  await page.locator('.ai-panel-footer textarea').fill('分析当前用户数据');
+  await page.locator('.ai-panel-footer textarea').fill(en ? 'Analyze current user data' : '分析当前用户数据');
   await page.locator('.ai-panel-footer .arco-btn-primary').click();
-  await page.locator('.ai-panel .ai-msg .ai-bubble').last().getByText('用户数据概览').waitFor({ timeout: 15000 });
+  await page
+    .locator('.ai-panel .ai-msg .ai-bubble')
+    .last()
+    .getByText(en ? 'User data overview' : '用户数据概览')
+    .waitFor({ timeout: 15000 });
   await settle(page, 800);
   shots.push(await shot(page, dir, 'ai-assistant'));
   await page.locator('.ai-panel-header button').last().click();

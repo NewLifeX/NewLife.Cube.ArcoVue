@@ -36,7 +36,10 @@ The **ArcoVue skin** for the third-generation Web API front end of Cube (NewLife
   </tr>
   <tr>
     <td align="center"><a href="Doc/screenshots/en-US/form.png"><img src="Doc/screenshots/en-US/form.png" width="480" alt="Form"></a><br><sub>Form · metadata-driven controls</sub></td>
-    <td align="center"><a href="Doc/screenshots/en-US/user-center.png"><img src="Doc/screenshots/en-US/user-center.png" width="480" alt="Account center"></a><br><sub>Account center · profile & security</sub></td>
+    <td align="center"><a href="Doc/screenshots/en-US/user-center.png"><img src="Doc/screenshots/en-US/user-center.png" width="480" alt="Account center"></a><br><sub>Account center · user navigation / profile & security</sub></td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center"><a href="Doc/screenshots/en-US/user-detail.png"><img src="Doc/screenshots/en-US/user-detail.png" width="900" alt="User detail and user navigation"></a><br><sub>User navigation · admin viewing a user (profile details / linked accounts / tokens / OAuth logs / activity logs / notification records)</sub></td>
   </tr>
   <tr>
     <td align="center"><a href="Doc/screenshots/en-US/ai-assistant.png"><img src="Doc/screenshots/en-US/ai-assistant.png" width="480" alt="AI assistant"></a><br><sub>AI assistant · streaming chat & form fill</sub></td>
@@ -46,6 +49,8 @@ The **ArcoVue skin** for the third-generation Web API front end of Cube (NewLife
     <td colspan="2" align="center"><a href="Doc/screenshots/en-US/mobile.png"><img src="Doc/screenshots/en-US/mobile.png" width="220" alt="Mobile"></a><br><sub>Mobile layout</sub></td>
   </tr>
 </table>
+
+**User navigation**: the account context switches between Profile / Account security / My tenants (when multi-tenancy is on), with the active state following the route. When a system administrator views a user, the bar switches between Profile details / Linked accounts / Tokens / OAuth logs / Activity logs / Notification records while keeping the same target user. On phones the bar scrolls horizontally inside its own track and never widens the page; non-administrators never see another user's context.
 
 ## Documentation
 

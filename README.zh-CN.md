@@ -36,7 +36,10 @@
   </tr>
   <tr>
     <td align="center"><a href="Doc/screenshots/zh-CN/form.png"><img src="Doc/screenshots/zh-CN/form.png" width="480" alt="表单页"></a><br><sub>表单页 · 元数据驱动控件</sub></td>
-    <td align="center"><a href="Doc/screenshots/zh-CN/user-center.png"><img src="Doc/screenshots/zh-CN/user-center.png" width="480" alt="用户中心"></a><br><sub>用户中心 · 资料与安全</sub></td>
+    <td align="center"><a href="Doc/screenshots/zh-CN/user-center.png"><img src="Doc/screenshots/zh-CN/user-center.png" width="480" alt="用户中心"></a><br><sub>用户中心 · 用户导航 / 资料与安全</sub></td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center"><a href="Doc/screenshots/zh-CN/user-detail.png"><img src="Doc/screenshots/zh-CN/user-detail.png" width="900" alt="用户详情与用户导航"></a><br><sub>用户导航 · 系统管理员查看用户（资料详情 / 关联账号 / 令牌 / OAuth 日志 / 操作日志 / 通知记录）</sub></td>
   </tr>
   <tr>
     <td align="center"><a href="Doc/screenshots/zh-CN/ai-assistant.png"><img src="Doc/screenshots/zh-CN/ai-assistant.png" width="480" alt="AI 助手"></a><br><sub>AI 助手 · 流式对话与表单填充</sub></td>
@@ -46,6 +49,8 @@
     <td colspan="2" align="center"><a href="Doc/screenshots/zh-CN/mobile.png"><img src="Doc/screenshots/zh-CN/mobile.png" width="220" alt="移动端"></a><br><sub>移动端适配</sub></td>
   </tr>
 </table>
+
+**用户导航**：本人账户在资料 / 账号安全 / 我的租户（开启多租户时）之间切换，激活态随路由变化；系统管理员查看某个用户时，可在资料详情 / 关联账号 / 令牌 / OAuth 日志 / 操作日志 / 通知记录之间切换，目标用户始终保持一致。手机宽度下导航只在条内横向滚动，不撑破页面；非系统管理员看不到他人的用户上下文。
 
 ## 文档索引
 

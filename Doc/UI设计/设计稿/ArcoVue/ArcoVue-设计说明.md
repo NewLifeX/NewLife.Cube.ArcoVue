@@ -8,6 +8,8 @@
 
 > **版本更新（2026-12-04）**：仓库已升级 @arco-design/web-vue **2.59.0**、vue **3.5.47**、vue-router **5.6.1**、pinia **4.1.0**、vite **8.4.1**、@vitejs/plugin-vue **6.1.1**、vue-tsc **3.3.14**、TypeScript **5.9.3**、echarts **6.1.0**、vitest **5.1.2**；设计稿 CDN 已同步为 Arco 2.59.0。业务源码零改动，pnpm build 与 110 个单测通过。
 
+> **版本更新（2026-12-20）**：新增第十屏「用户导航」（`#screen-usernav`），完整定义本人账户（资料 / 账号安全 / 我的租户）与系统管理员查看用户（资料详情 / 关联账号 / 令牌 / OAuth 日志 / 操作日志 / 通知记录）两种上下文；同时将 Arco CSS、FontAwesome 字体、ECharts 本地内联，设计稿离线单文件可打开且不发起外部请求。
+
 ## 1. 概述与定位
 
 ### 1.1 一句话
@@ -131,7 +133,7 @@ ArcoVue 是魔方第三代 SPA 皮肤：浅色侧栏、`#165DFF` 主色、2/4px 
 - 面板：1440 下 3 列，≤1240 两列，≤640 单列；卡片之间 12px。
 - 2K：内容最大宽 1680px，KPI 4 列、面板 3 列；不把表格拉到 2560 全宽（读表距离过长）。
 
-## 4. 九屏说明
+## 4. 屏说明（十屏）
 
 ### 4.1 屏 1：登录与账号（`#screen-login`）
 
@@ -228,6 +230,81 @@ ArcoVue 是魔方第三代 SPA 皮肤：浅色侧栏、`#165DFF` 主色、2/4px 
 - 离线 / SSE 断开：自动重连与补拉提示。
 - 操作反馈：成功/失败/警告/信息 Toast；焦点态；危险确认。
 - 权限位矩阵：0x01 ~ 0x20 的页面表现与接口拦截。
+
+### 4.10 屏 10：用户导航 UserNav（`#screen-usernav`，2026-12-20 增补）
+
+**目标**：在页签条与页面头之间提供一条单行、可横滚、键盘可达的用户导航，覆盖“本人账户”与“系统管理员查看某个用户”两个互斥上下文。
+
+**入口位置与尺寸**
+
+- 入口在默认壳层多标签条（40px）下方 8px、页面标题/主内容卡片上方 12px；与主内容同宽，桌面左右 16px，≤480px 为 8px。不放入顶栏头像菜单，也不占侧栏。
+- 单行容器最小高 44px；项最小高 40px，左右内边距 14px（窄屏 12px），项间距 4px；使用本皮肤 4px 圆角 + `--color-border-2` 1px 边框，不吸顶、不覆盖内容。
+- 两种上下文互斥：同一时间只显示一条，不叠加两份导航。
+
+**上下文 A：本人账户**
+
+| 项 | 路由 | 显示 / 激活 |
+| --- | --- | --- |
+| 资料 | `/account/profile` | 始终显示；`/account/profile` 激活 |
+| 账号安全 | `/account/security` | 始终显示；`/account/security` 激活 |
+| 我的租户 | `/account/tenants` | 仅 `userInfo.enableTenant === true` 时显示；已在 `/account/tenants` 时即使开关短暂为假也保留，避免刷新闪烁 |
+
+**上下文 B：系统管理员查看某个用户**
+
+显示条件：`userInfo.isSystemAdmin === true`（必须严格等于 true；无此字段按无权限），且当前路径属于下列用户相关路径并解析到正整数目标。
+
+| 项 | 链接 | 激活路径 |
+| --- | --- | --- |
+| 资料详情 | `/Admin/User/Detail?Id={id}` | `/Admin/User/Detail`、`/Admin/User/Edit`（Edit 激活资料） |
+| 关联账号 | `/Admin/UserConnect?userId={id}` | `/Admin/UserConnect` |
+| 令牌 | `/Admin/UserToken?userId={id}` | `/Admin/UserToken` |
+| OAuth 日志 | `/Admin/OAuthLog?userId={id}` | `/Admin/OAuthLog` |
+| 操作日志 | `/Admin/Log?userId={id}` | `/Admin/Log` |
+| 通知记录 | `/Admin/NotificationRecord?userId={id}&channel=InApp` | `/Admin/NotificationRecord` |
+
+- 目标 id 解析顺序：路由参数（`/Admin/User/Detail/:id`、`/Admin/User/Edit/:id`）→ `userId` → `Id`/`id`（仅 Detail/Edit 接受这一级）。仅接受正整数（`/^[1-9]\d*$/`），0、负数、小数、`abc`、空串一律视为无目标。
+- 非系统管理员永远不能通过 `?userId=` 生成指向他人的导航；无关页面不显示。切换只保留目标 id 与目标页固定参数（例如通知的 `channel=InApp`），不继承来源页的筛选、`tenantId` 等无关查询参数，防止跨用户串数据。
+- 链接必须是 SPA router link（站内跳转不整页刷新）。刷新当前页后 URL 保留目标 id，导航与高亮保持可用。
+- 目标摘要显示“查看用户 · 用户 #1024”：**不为显示姓名调用用户详情接口**，不读取敏感字段，不写 localStorage。若页面已有获准展示的用户名可增强显示，最多 144px、单行省略并保留 `title` 全文；名称缺失、加载失败或目标不存在时一律回退“用户 #{id}”，不阻塞导航。
+
+**状态、溢出与移动端**
+
+- 加载：`userInfo` 未就绪时显示 44px 等高的三格骨架（`aria-busy="true"`），身份就绪后才决定显示本人 / 管理员 / 不显示；高度不变，页面不抖动。
+- 无权限、无目标、目标非法、无关页面：整条不渲染且不保留 44px 占位（没有空框）。
+- 横向溢出：仅 `.cube-user-nav__track` 设 `overflow-x: auto`、隐藏滚动条、`scroll-padding-inline: 8px`；容器左右渐隐 28px，依据 `has-left` / `has-right` 状态随滚动与 ResizeObserver 切换，端点自动消失，不占布局宽度、不拦截点击。
+- 移动端 390：同一单行结构，项高 40px（建议 44px）、左右 12px 内边距；目标摘要最多 132px 并隐藏“查看用户”字样；外层 `min-width: 0; max-width: 100%`，320 宽也可横滚，页面级 `scrollWidth` 必须等于视口宽度。RTL 使用逻辑属性，渐隐镜像。
+- 长用户名：摘要 `text-overflow: ellipsis` + `title`，不换行；不因长名字把六项导航挤走。
+
+**键盘与 ARIA**
+
+- `<nav aria-label="用户导航">`（管理员上下文 aria-label 含目标用户 #id）；每项为真实链接，Tab 顺序与视觉顺序一致，Enter 可激活；当前项 `aria-current="page"`；装饰图标 `aria-hidden="true"`。
+- `:focus-visible` 2px 外描边 + 2px 偏移（Arco 用 `rgba(var(--primary-6), .38)`），不得移除 outline；hover 仅作辅助，不替代焦点可见。
+- 点击区域为整项 40px 高 + 14px 水平内边距，视觉底部指示条只是状态提示，不缩小命中区域。
+
+**主题令牌映射（仅用本皮肤已有令牌）**
+
+| 用途 | 令牌 |
+| --- | --- |
+| 激活底色 / 文字 / 底部 2px 指示条 | `--color-primary-light-1` / `rgb(var(--primary-6))` |
+| 悬停底色 | `--color-fill-2` |
+| 容器 / 边框 / 圆角 | `--color-bg-2` / `--color-border-2` / `--border-radius-medium` |
+| 文字层级 | `--color-text-1`（激活、目标名）、`--color-text-2`（项）、`--color-text-3`（标签、辅助说明） |
+| 骨架 / 焦点 | `--color-fill-3` / `rgba(var(--primary-6), .38)`；`prefers-reduced-motion` 下关闭骨架脉冲 |
+| 渐隐 | 由容器底色到 transparent 的渐变，不新增硬编码色值 |
+
+**保留 / 改进 / 新增**
+
+- 保留：`/account/profile`、`/account/security`、`/account/tenants` 三个路由及既有页面能力；顶栏头像下拉中的个人资料 / 安全设置 / 我的租户入口；现有 G-01 / G-02 / G-03 与 401/403/429 处理。
+- 改进：把散落在头像下拉里的三项提升为页内一级导航；统一 44px 高、项 40px、8px / 12px 页间距与焦点环；把 hover、激活、焦点、骨架全部映射到既有令牌；移动端只在条内横滚。
+- 新增：UserNav 组件及上下文判定（本人 / 管理员 / 不显示）、管理员六项上下文与“用户 #id”摘要、状态矩阵、横滚渐隐、键盘/ARIA 规格，以及离线可打开的设计稿（内联 Arco 2.59.0 CSS、FontAwesome 字体、ECharts 6.1.0，无外链请求）。
+
+**验收点**
+
+1. 1440 与 390 宽度下导航单行显示，页面级无横向溢出；无外部资源请求、无 console error。
+2. 本人从资料 → 账号安全 → 我的租户切换，激活态与地址一致；`enableTenant=false` 时不出现我的租户，已在租户页时不闪烁。
+3. 系统管理员从 `/Admin/User/Detail?Id=…` 依次进入六个用户页，目标 id 不变、页面加载正常、刷新后仍可用、`/Admin/User/Edit` 激活资料详情。
+4. 非系统管理员（含缺少 `isSystemAdmin` 字段）带 `?userId=` 不显示导航；无关页面、无目标、非法目标不渲染且不占高度。
+5. Tab 可达、Enter 有效、`aria-current` 正确、`:focus-visible` 可见；390 / 320 宽仅条内横滚，项可点高度 ≥ 40px。
 
 ## 5. 落地映射（`web/src` 真实文件）
 
@@ -354,10 +431,10 @@ ArcoVue 是魔方第三代 SPA 皮肤：浅色侧栏、`#165DFF` 主色、2/4px 
 ### 7.1 设计稿静态检查
 
 - [x] 单文件、UTF-8 无 BOM、`lang="zh-CN"`、`meta description`、标题"ArcoVue 皮肤设计稿 - 魔方"。
-- [x] `<section class="screen">` 9 个、`</section>` 9 个；9 个 id：`screen-login|shell|list|form|workbench|notify|account|admin|status`。
-- [x] `.spec-bar` 9 个，每屏含功能编号 + 标题 + 用途。
+- [x] `<section class="screen">` 10 个、`</section>` 10 个；10 个 id：`screen-login|shell|list|form|workbench|notify|account|admin|status|usernav`。
+- [x] `.spec-bar` 10 个，每屏含功能编号 + 标题 + 用途。
 - [x] 无重复 id；无 `lorem` / `TODO` / 占位文本；真实中文数据。
-- [x] 顶部工具条：9 屏切换 + 明暗 + 宽度 1440/2560/390；切屏同步 `#screen-*`；刷新按 hash 恢复。
+- [x] 顶部工具条：10 屏切换 + 明暗 + 宽度 1440/2560/390；切屏同步 `#screen-*`；刷新按 hash 恢复。
 - [x] `:root` 令牌逐项注释；`[data-theme=dark]` / `body[arco-theme=dark]` 覆盖。
 - [x] 真实 Arco 类名：`arco-layout`、`arco-menu`、`arco-table`、`arco-form`、`arco-modal`、`arco-drawer`、`arco-card`；注释标注 `[编号]`。
 - [x] SPA 专属：多标签、侧栏折叠、菜单搜索（拼音/首字母）、面包屑、表格/图表、列设置抽屉、主题/语言、租户切换、AI 助手/诊断。
@@ -374,7 +451,8 @@ ArcoVue 是魔方第三代 SPA 皮肤：浅色侧栏、`#165DFF` 主色、2/4px 
 | 控制台 | `Runtime.consoleAPICalled` / `exceptionThrown` / `Log.entryAdded` | 0 error / 0 exception |
 | 图表 | 列表页、工作台各 1 个 ECharts canvas | 正常渲染；CDN 不可用时保留内联 SVG |
 | 暗色 | 切暗色后核对登录/壳层/列表/通知/系统管理 | 令牌与 Arco 组件同源；无明显低对比 |
-| hash | 点击 9 屏按钮后刷新 | 恢复对应屏；非法 hash 回登录屏 |
+| hash | 点击 10 屏按钮后刷新 | 恢复对应屏；非法 hash 回登录屏 |
+| 用户导航（2026-12-20） | 离线 `file://` 打开 `#screen-usernav`，1440 / 390 切换本人账户 / 管理员上下文 | 10 屏、10 个切换按钮；无 console error、无页面级横向溢出；上下文切换与 `aria-current` 正常；0 个外链 `src`/`href`；HTML 内 0 个重复 id |
 
 ### 7.3 实现验收（落地后逐项勾）
 

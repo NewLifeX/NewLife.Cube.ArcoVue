@@ -4,7 +4,6 @@ import {
   apiList,
   expectMessage,
   openAddModal,
-  searchKeyword,
   selectModalOption,
   submitModal,
   tableRows,
@@ -61,7 +60,7 @@ test.describe('系统用户完整操作', () => {
     await submitModal(page);
     await expectMessage(page, '新增成功');
 
-    await searchKeyword(page, name);
+    // 新元数据不再下发关键字搜索；新建用户按 Id 倒序出现在第一页
     // 名称列按后端 valueField 展示昵称，因此定位行用昵称
     const row = tableRows(page).filter({ hasText: displayName }).first();
     await expect(row).toBeVisible();
@@ -80,7 +79,6 @@ test.describe('系统用户完整操作', () => {
     await visibleModal(page).getByPlaceholder('请输入昵称').fill(newDisplayName);
     await submitModal(page);
     await expectMessage(page, '编辑成功');
-    await searchKeyword(page, name);
     await expect(tableRows(page).filter({ hasText: newDisplayName }).first()).toBeVisible();
 
     // 删除

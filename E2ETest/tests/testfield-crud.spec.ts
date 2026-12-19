@@ -5,7 +5,6 @@ import {
   apiList,
   expectMessage,
   openAddModal,
-  searchKeyword,
   selectModalOption,
   submitModal,
   tableRows,
@@ -135,6 +134,8 @@ test.describe('真实实体字段控件覆盖', () => {
     await page.goto('/Admin/Parameter');
     const modal = await openAddModal(page);
     await modal.getByPlaceholder('请输入名称').fill(name);
+    // Category 作为唯一类别，供后续新版搜索区按“类别”筛选
+    await modal.getByPlaceholder('请输入类别').fill(name);
     await modal.getByPlaceholder('请输入数值').fill(value);
     await modal.getByPlaceholder('请输入长数值').fill(longValue);
     await selectModalOption(page, '请选择种类', '普通');
@@ -146,7 +147,8 @@ test.describe('真实实体字段控件覆盖', () => {
     await submitModal(page);
     await expectMessage(page, '新增成功');
 
-    await searchKeyword(page, name);
+    await page.getByPlaceholder('请输入类别').fill(name);
+    await page.getByRole('button', { name: '搜索' }).click();
     const row = tableRows(page).filter({ hasText: name }).first();
     await expect(row).toBeVisible();
 
@@ -174,7 +176,8 @@ test.describe('真实实体字段控件覆盖', () => {
     await editModal.getByPlaceholder('请输入扩展3').fill('2.5');
     await submitModal(page);
     await expectMessage(page, '编辑成功');
-    await searchKeyword(page, name);
+    await page.getByPlaceholder('请输入类别').fill(name);
+    await page.getByRole('button', { name: '搜索' }).click();
     await expect(tableRows(page).filter({ hasText: newValue })).toHaveCount(1);
 
     // 详情

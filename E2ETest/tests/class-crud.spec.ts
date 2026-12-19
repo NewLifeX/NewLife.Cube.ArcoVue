@@ -5,7 +5,6 @@ import {
   createCronJob,
   expectMessage,
   openAddModal,
-  searchKeyword,
   submitModal,
   tableRows,
   uniqueName,
@@ -58,13 +57,13 @@ test.describe('定时作业实体完整操作', () => {
     const modal = await openAddModal(page);
     await modal.getByPlaceholder('请输入名称').fill(name);
     await modal.getByPlaceholder('请输入显示名').fill(displayName);
-    await modal.getByPlaceholder('请输入Cron表达式').fill('0 0 3 * * ?');
+    // CronEditor 已是“模板 + 六段 + 原始表达式”控件，不再有单一占位符输入框
+    await modal.locator('.cron-raw input').fill('0 0 3 * * ?');
     await modal.getByPlaceholder('请输入内容').fill('E2E 作业备注');
     await submitModal(page);
     await expectMessage(page, '新增成功');
 
-    // 搜索并落库校验
-    await searchKeyword(page, displayName);
+    // 新元数据不再下发关键字搜索；新建记录按 Id 倒序出现在第一页
     const row = tableRows(page).filter({ hasText: displayName }).first();
     await expect(row).toBeVisible();
     const list = await apiList(ctx, '/api/Cube/CronJob', { q: displayName });
@@ -80,7 +79,6 @@ test.describe('定时作业实体完整操作', () => {
     await visibleModal(page).getByPlaceholder('请输入显示名').fill(newDisplayName);
     await submitModal(page);
     await expectMessage(page, '编辑成功');
-    await searchKeyword(page, newDisplayName);
     await expect(tableRows(page).filter({ hasText: newDisplayName })).toHaveCount(1);
 
     // 详情
@@ -99,18 +97,24 @@ test.describe('定时作业实体完整操作', () => {
   });
 
   test('批量删除：勾选后删除', async ({ page }) => {
-    const a = await createCronJob(ctx, uniqueName('E2E批作业A'), uniqueName('E2E作业批A'));
-    const b = await createCronJob(ctx, uniqueName('E2E批作业B'), uniqueName('E2E作业批B'));
+    const aDisplay = uniqueName('E2E作业批A');
+    const bDisplay = uniqueName('E2E作业批B');
+    const a = await createCronJob(ctx, uniqueName('E2E批作业A'), aDisplay);
+    const b = await createCronJob(ctx, uniqueName('E2E批作业B'), bDisplay);
     createdJobIds.push(a.id, b.id);
 
     await page.goto('/Cube/CronJob');
-    await searchKeyword(page, 'E2E作业批');
-    const rows = tableRows(page).filter({ hasText: 'E2E作业批' });
-    await expect(rows).toHaveCount(2);
-    for (const row of await rows.all()) await row.locator('.arco-checkbox').click();
+    // 用本轮唯一显示名定位，避免历史运行遗留的“E2E作业批”数据干扰计数
+    const rowA = tableRows(page).filter({ hasText: aDisplay });
+    const rowB = tableRows(page).filter({ hasText: bDisplay });
+    await expect(rowA).toHaveCount(1);
+    await expect(rowB).toHaveCount(1);
+    await rowA.locator('.arco-checkbox').click();
+    await rowB.locator('.arco-checkbox').click();
     await page.getByRole('button', { name: '批量删除' }).first().click();
     await visibleModal(page).locator('.arco-modal-footer .arco-btn-primary').click();
     await expectMessage(page, '批量删除成功');
-    await expect(tableRows(page).filter({ hasText: 'E2E作业批' })).toHaveCount(0);
+    await expect(tableRows(page).filter({ hasText: aDisplay })).toHaveCount(0);
+    await expect(tableRows(page).filter({ hasText: bDisplay })).toHaveCount(0);
   });
 });

@@ -10,7 +10,7 @@ test.beforeAll(async ({ playwright, baseURL }) => {
   ctx = await playwright.request.newContext({ baseURL, storageState: '.auth/admin.json' });
   const item = await apiCreate(ctx, '/api/Admin/Parameter', {
     Name: prefix,
-    Category: 'E2E',
+    Category: prefix,
     Value: 'export-all',
     Kind: 0,
     Ex1: 0,
@@ -39,7 +39,8 @@ test.describe('全格式导出', () => {
     test(`导出 ${format.key} 真实下载且地址携带查询条件`, async ({ page }) => {
       await page.goto('/Admin/Parameter');
       await expect(page.locator('.arco-table')).toBeVisible();
-      await page.getByPlaceholder('请输入关键字').fill(prefix);
+      // 新元数据不再下发关键字搜索：用唯一类别筛选测试参数
+      await page.getByPlaceholder('请输入类别').fill(prefix);
       await page.getByRole('button', { name: '搜索' }).click();
       await expect(page.locator('.arco-table-element tbody tr')).toHaveCount(1);
 
@@ -59,7 +60,7 @@ test.describe('全格式导出', () => {
       expect(url.origin).toBe(new URL(BASE_URL).origin);
       expect(url.pathname).toBe('/api/Admin/Parameter/export');
       expect(url.searchParams.get('format')).toBe(format.key);
-      expect(url.searchParams.get('q')).toBe(prefix);
+      expect(url.searchParams.get('Category')).toBe(prefix);
       expect(download.suggestedFilename().toLowerCase()).toContain(`.${format.ext}`);
 
       const file = await download.path();

@@ -10,7 +10,7 @@ test.beforeAll(async ({ playwright, baseURL }) => {
   for (const suffix of ['a', 'b']) {
     const item = await apiCreate(ctx, '/api/Admin/Parameter', {
       Name: `${prefix}-${suffix}`,
-      Category: 'E2E',
+      Category: prefix,
       Value: 'delete-all',
       Kind: 0,
       Ex1: 0,
@@ -35,7 +35,8 @@ test.describe('按查询条件删除全部', () => {
     const deleteAll = page.getByRole('button', { name: '删除全部' });
     await expect(deleteAll).toBeDisabled();
 
-    await page.getByPlaceholder('请输入关键字').fill(prefix);
+    // 新元数据不再下发关键字搜索：用唯一的类别条件筛选两条测试参数
+    await page.getByPlaceholder('请输入类别').fill(prefix);
     await page.getByRole('button', { name: '搜索' }).click();
     await expect(page.locator('.arco-table-element tbody tr')).toHaveCount(2);
     await expect(deleteAll).toBeEnabled();
@@ -44,7 +45,7 @@ test.describe('按查询条件删除全部', () => {
     const modal = page.locator('.arco-modal:visible').filter({ hasText: '删除全部匹配记录' });
     await expect(modal).toBeVisible();
     await expect(modal).toContainText('将删除满足当前查询条件的全部记录，且不可恢复。请输入「删除全部」确认。');
-    await expect(modal).toContainText(`当前条件：关键字=${prefix}`);
+    await expect(modal).toContainText(`当前条件：类别=${prefix}`);
     await expect(modal).toContainText('影响行数：2');
 
     const confirm = modal.getByRole('button', { name: '删除全部' });

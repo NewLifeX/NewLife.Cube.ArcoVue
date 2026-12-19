@@ -34,7 +34,8 @@ test.describe('个人资料与安全设置', () => {
 
   test('安全设置：修改密码前端校验拦截', async ({ page }) => {
     await page.goto('/account/security');
-    await expect(page.getByText('账号安全', { exact: true })).toBeVisible();
+    // 页面顶部 UserNav 也含“账号安全”，这里只断言卡片标题
+    await expect(page.locator('.arco-card-header-title').filter({ hasText: '账号安全' })).toBeVisible();
     await expect(page.locator('.arco-card-header-title').filter({ hasText: '修改密码' })).toBeVisible();
 
     const passwordCard = page.locator('.arco-card').filter({ hasText: '修改密码' });

@@ -30,8 +30,6 @@ test.describe('列表 ItemType 渲染', () => {
 
     await page.goto('/Admin/AccessRule');
     await expect(page.locator('.arco-table')).toBeVisible();
-    await page.getByPlaceholder('请输入关键字').fill(`${prefix}-rule`);
-    await page.getByRole('button', { name: '搜索' }).click();
 
     const row = page.locator('.arco-table-element tbody tr').filter({ hasText: `${prefix}-rule` });
     await expect(row).toHaveCount(1);
@@ -44,8 +42,6 @@ test.describe('列表 ItemType 渲染', () => {
   test('图片字段渲染缩略图', async ({ page }) => {
     await page.goto('/Admin/User');
     await expect(page.locator('.arco-table')).toBeVisible();
-    await page.getByPlaceholder('请输入关键字').fill('admin');
-    await page.getByRole('button', { name: '搜索' }).click();
 
     const row = page.locator('.arco-table-element tbody tr').first();
     await expect(row).toBeVisible();

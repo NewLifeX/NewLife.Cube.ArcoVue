@@ -16,7 +16,7 @@ test.beforeAll(async ({ playwright, baseURL }) => {
   ctx = await playwright.request.newContext({ baseURL, storageState: '.auth/admin.json' });
   const item = await apiCreate(ctx, '/api/Admin/Parameter', {
     Name: prefix,
-    Category: 'E2E',
+    Category: prefix,
     Value: 'date-range',
     Kind: 0,
     Ex1: 0,
@@ -56,7 +56,8 @@ test.describe('搜索区间控件', () => {
     await expect(page.locator('.arco-trigger-popup:visible')).toHaveCount(0);
     await expect(start).toHaveValue(`${day(0)} 00:00:00`);
     await expect(end).toHaveValue(`${day(0)} 23:59:59`);
-    await page.getByPlaceholder('请输入关键字').fill(prefix);
+    // 新元数据不再下发关键字搜索：用唯一类别 + 日期区间一起筛选
+    await page.getByPlaceholder('请输入类别').fill(prefix);
     const todayRequest = page.waitForRequest(
       (request) => request.url().includes('/api/Admin/Parameter?') && request.url().includes('dtStart'),
       { timeout: 10_000 },

@@ -7,7 +7,6 @@ import {
   expectMessage,
   openAddModal,
   resetSearch,
-  searchKeyword,
   selectModalOption,
   submitModal,
   tableRows,
@@ -62,7 +61,6 @@ test.describe('系统用户完整操作', () => {
     await submitModal(page);
     await expectMessage(page, '新增成功');
 
-    await searchKeyword(page, name);
     await expect(tableRows(page).filter({ hasText: displayName })).toHaveCount(1);
 
     // 后端落库校验（列表接口只返回列表字段，年龄等扩展字段走详情）
@@ -92,19 +90,26 @@ test.describe('系统用户完整操作', () => {
     await expect(page.locator('.arco-modal:visible')).toHaveCount(0);
   });
 
-  test('搜索与空状态：无匹配显示暂无数据，重置恢复', async ({ page }) => {
+  test('筛选与重置：按启用状态过滤，重置恢复', async ({ page }) => {
     const name = uniqueName('e2e_stu_search');
     const displayName = uniqueName('E2E学生搜索');
     const row = await createUser(ctx, name, displayName);
     createdUserIds.push(row.id);
 
     await page.goto('/Admin/User');
-    await searchKeyword(page, displayName);
-    await expect(tableRows(page)).toHaveCount(1);
-    await expect(page.getByText(displayName).first()).toBeVisible();
+    await expect(page.locator('.arco-table')).toBeVisible();
 
-    await searchKeyword(page, uniqueName('E2E不存在'));
-    await expect(page.locator('.arco-table-element tbody .arco-empty-description')).toBeVisible();
+    // 新元数据不再下发关键字搜索；改用“启用=否”筛选并核对请求参数
+    const enableItem = page.locator('.search-bar .arco-form-item').filter({ hasText: /^启用/ }).first();
+    await enableItem.getByText('否', { exact: true }).click();
+    const requestPromise = page.waitForRequest(
+      (request) => request.url().includes('/api/Admin/User?') && /[?&]enable=/i.test(request.url()),
+    );
+    await page.getByRole('button', { name: '搜索' }).click();
+    const url = new URL((await requestPromise).url());
+    expect([...url.searchParams.entries()].find(([key]) => key.toLowerCase() === 'enable')?.[1]?.toLowerCase()).toBe('false');
+    // 新建用户是启用状态，不在停用筛选结果中
+    await expect(tableRows(page).filter({ hasText: displayName })).toHaveCount(0);
 
     await resetSearch(page);
     await expect(tableRows(page).filter({ hasText: displayName })).toHaveCount(1);
@@ -118,7 +123,6 @@ test.describe('系统用户完整操作', () => {
     createdUserIds.push(row.id);
 
     await page.goto('/Admin/User');
-    await searchKeyword(page, name);
     const dataRow = tableRows(page).filter({ hasText: displayName }).first();
     await dataRow.getByRole('button', { name: '编辑' }).click();
     await expect(page.locator('.arco-modal-title').filter({ hasText: '编辑' })).toBeVisible();
@@ -126,7 +130,6 @@ test.describe('系统用户完整操作', () => {
     await submitModal(page);
     await expectMessage(page, '编辑成功');
 
-    await searchKeyword(page, name);
     await expect(tableRows(page).filter({ hasText: newDisplayName })).toHaveCount(1);
     const detail = await apiDetail(ctx, `/api/Admin/User/${row.id}`);
     expect(detail.displayName).toBe(newDisplayName);
@@ -139,7 +142,6 @@ test.describe('系统用户完整操作', () => {
     createdUserIds.push(row.id);
 
     await page.goto('/Admin/User');
-    await searchKeyword(page, displayName);
     await tableRows(page).filter({ hasText: displayName }).first().getByRole('button', { name: '详情' }).click();
     const modal = page.locator('.arco-modal').filter({ has: page.locator('.arco-modal-title', { hasText: '详情' }) });
     await expect(modal).toBeVisible();
@@ -177,7 +179,6 @@ test.describe('系统用户完整操作', () => {
     createdUserIds.push(a.id, b.id);
 
     await page.goto('/Admin/User');
-    await searchKeyword(page, 'E2E批量用户');
     const rows = tableRows(page).filter({ hasText: 'E2E批量用户' });
     await expect(rows).toHaveCount(2);
     for (const row of await rows.all()) {
@@ -196,7 +197,6 @@ test.describe('系统用户完整操作', () => {
     createdUserIds.push(row.id);
 
     await page.goto('/Admin/User');
-    await searchKeyword(page, displayName);
     await tableRows(page).filter({ hasText: displayName }).first().getByRole('button', { name: '删除' }).click();
     await page.locator('.arco-popconfirm .arco-btn-primary').click();
     await expectMessage(page, '删除成功');

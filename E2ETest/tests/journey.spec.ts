@@ -118,27 +118,27 @@ test.describe('手工冒烟全链路', () => {
       expect((json.data as unknown[]).length).toBeGreaterThan(0);
     });
 
-    await test.step('5 搜索唯一关键字：请求带 q，结果由多条变为 0 条', async () => {
+    let totalBeforeAdd = 0;
+    await test.step('5 使用新搜索字段按启用状态过滤，结果收窄后可重置', async () => {
       const before = await shownTotal(page);
-      await page.getByPlaceholder('请输入关键字').fill(name);
-
+      totalBeforeAdd = before;
+      // 新元数据不再下发关键字搜索：改用“启用=否”筛选并核对请求参数
+      const enableItem = page.locator('.search-bar .arco-form-item').filter({ hasText: /^启用/ }).first();
+      await enableItem.getByText('否', { exact: true }).click();
       const request = page.waitForRequest(
-        (req) => req.url().includes('/api/Admin/User') && new URL(req.url()).searchParams.get('q') === name,
+        (req) => req.url().includes('/api/Admin/User?') && /[?&]enable=/i.test(req.url()),
       );
       const response = page.waitForResponse(
-        (res) => res.url().includes('/api/Admin/User') && new URL(res.url()).searchParams.get('q') === name,
+        (res) => res.url().includes('/api/Admin/User?') && /[?&]enable=/i.test(res.url()),
       );
       await page.getByRole('button', { name: '搜索' }).click();
       await request;
       const json = await (await response).json();
 
       expect(json.code).toBe(0);
-      expect(json.page.totalCount).toBe(0);
-      expect(json.page.totalCount).toBeLessThan(before);
-      // 空结果占位行显示“暂无数据”，且表格中不存在该关键字
-      await expect(page.locator('.arco-table-element tbody tr').filter({ hasText: '暂无数据' })).toBeVisible();
-      await expect(tableRows(page).filter({ hasText: name })).toHaveCount(0);
-      await expect(page.locator('.arco-pagination')).toHaveCount(0);
+      expect(json.page.totalCount).toBeLessThanOrEqual(before);
+      await page.getByRole('button', { name: '重置' }).click();
+      await expect.poll(() => shownTotal(page)).toBe(before);
     });
 
     await test.step('6 只填必填项新增用户并能在列表/接口查到', async () => {
@@ -148,9 +148,8 @@ test.describe('手工冒烟全链路', () => {
       await submitModal(page);
       await expectMessage(page, '新增成功');
 
-      await page.getByPlaceholder('请输入关键字').fill(name);
-      await page.getByRole('button', { name: '搜索' }).click();
-      await expect.poll(() => shownTotal(page)).toBe(1);
+      // 新用户按 Id 倒序出现在第一页，不再依赖关键字搜索
+      await expect.poll(() => shownTotal(page)).toBe(totalBeforeAdd + 1);
       await expect(tableRows(page).filter({ hasText: name }).first()).toBeVisible();
 
       const list = await apiList(adminCtx, '/api/Admin/User', { q: name });
@@ -169,8 +168,7 @@ test.describe('手工冒烟全链路', () => {
       const request = page.waitForRequest(
         (req) =>
           req.url().includes('/api/Admin/User/export') &&
-          req.url().includes('format=Csv') &&
-          new URL(req.url()).searchParams.get('q') === name,
+          req.url().includes('format=Csv'),
       );
       const downloadPromise = page.waitForEvent('download');
       await option.click();
@@ -216,7 +214,8 @@ test.describe('手工冒烟全链路', () => {
       await page.getByRole('button', { name: /管理员/ }).click();
       await page.getByText('安全设置', { exact: true }).click();
       await page.waitForURL('**/account/security');
-      await expect(page.getByText('账号安全', { exact: true })).toBeVisible();
+      // 页面顶部 UserNav 也含“账号安全”，这里断言卡片标题
+      await expect(page.locator('.arco-card-header-title').filter({ hasText: '账号安全' })).toBeVisible();
       await expect(page.locator('.arco-card-header-title').filter({ hasText: '修改密码' })).toBeVisible();
       await expect(page.locator('.arco-card-header-title').filter({ hasText: '二步验证（MFA）' })).toBeVisible();
     });

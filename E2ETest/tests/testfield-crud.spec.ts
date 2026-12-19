@@ -147,7 +147,7 @@ test.describe('真实实体字段控件覆盖', () => {
     await submitModal(page);
     await expectMessage(page, '新增成功');
 
-    await page.getByPlaceholder('请输入类别').fill(name);
+    await page.locator('.search-bar').getByPlaceholder('请输入类别').fill(name);
     await page.getByRole('button', { name: '搜索' }).click();
     const row = tableRows(page).filter({ hasText: name }).first();
     await expect(row).toBeVisible();
@@ -176,7 +176,7 @@ test.describe('真实实体字段控件覆盖', () => {
     await editModal.getByPlaceholder('请输入扩展3').fill('2.5');
     await submitModal(page);
     await expectMessage(page, '编辑成功');
-    await page.getByPlaceholder('请输入类别').fill(name);
+    await page.locator('.search-bar').getByPlaceholder('请输入类别').fill(name);
     await page.getByRole('button', { name: '搜索' }).click();
     await expect(tableRows(page).filter({ hasText: newValue })).toHaveCount(1);
 

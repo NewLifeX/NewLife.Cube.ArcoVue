@@ -81,7 +81,7 @@ test.describe('列表与布局增强功能', () => {
       page.waitForEvent('popup', { timeout: 10_000 }),
       page.waitForEvent('download', { timeout: 10_000 }),
     ]).catch(() => null);
-    await page.getByRole('button', { name: '导出' }).click();
+    await page.getByRole('button', { name: '高级' }).click();
     await expect(page.getByText('导出 Excel', { exact: true })).toBeVisible();
     await page.getByText('导出 Excel', { exact: true }).click();
     const opened = await popupOrDownload;
@@ -98,8 +98,9 @@ test.describe('列表与布局增强功能', () => {
   test('导入：点击导入打开文件选择', async ({ page }) => {
     await page.goto('/Admin/User');
     await expect(page.locator('.arco-table')).toBeVisible();
+    await page.getByRole('button', { name: '高级' }).click();
     const chooser = page.waitForEvent('filechooser');
-    await page.getByRole('button', { name: '导入' }).click();
+    await page.locator('.arco-dropdown-option:visible').filter({ hasText: /^导入$/ }).click();
     expect(await chooser).toBeTruthy();
   });
 

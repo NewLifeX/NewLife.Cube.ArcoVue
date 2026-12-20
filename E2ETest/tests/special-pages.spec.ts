@@ -39,8 +39,10 @@ test.describe('专用页优雅降级', () => {
     const errors = collectPageErrors(page);
     await page.goto('/Admin/Db');
     await expect(page.getByRole('heading', { name: '数据库', exact: true })).toBeVisible();
-    await expect(page.getByRole('button', { name: '备份数据', exact: true })).toBeVisible();
-    await expect(page.getByRole('button', { name: '压缩', exact: true })).toBeVisible();
+    const firstRow = page.locator('.arco-table-element tbody tr').first();
+    await expect(firstRow).toBeVisible({ timeout: 20_000 });
+    await expect(firstRow.getByRole('button', { name: '备份数据', exact: true })).toBeVisible();
+    await expect(firstRow.getByRole('button', { name: '压缩', exact: true })).toBeVisible();
     expect(errors, errors.join('\n')).toEqual([]);
   });
 

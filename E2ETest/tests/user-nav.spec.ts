@@ -1,7 +1,5 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
-import { apiCreate, apiDelete, collectPageErrors, uniqueName } from './helpers';
-
-const BASE_URL = process.env.E2E_BASE_URL || 'http://localhost:5202';
+import { BASE_URL, apiCreate, apiDelete, collectPageErrors, uniqueName } from './helpers';
 const nav = (page: Page) => page.getByTestId('user-nav');
 
 /** 打开/关闭多租户设置；返回还原函数（设置原本已是目标值时返回 noop） */

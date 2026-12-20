@@ -43,6 +43,10 @@ test.describe('个人资料与安全设置', () => {
     await inputs.nth(1).fill('123');
     await inputs.nth(2).fill('123');
     await passwordCard.getByRole('button', { name: '修改密码' }).click();
+    // 改密策略要求原密码时，先拦截空原密码，再验证新密码复杂度
+    await expect(passwordCard.locator('.arco-alert')).toContainText('请输入原密码');
+    await inputs.nth(0).fill('admin');
+    await passwordCard.getByRole('button', { name: '修改密码' }).click();
     await expect(passwordCard.locator('.arco-alert')).toContainText(/密码不符合要求|密码不少于/);
 
     await inputs.nth(1).fill('123456');

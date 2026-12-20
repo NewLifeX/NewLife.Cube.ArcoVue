@@ -7,7 +7,14 @@ test.describe('开发模式维护操作', () => {
 
     await page.getByRole('button', { name: '高级' }).click();
     const menu = page.locator('.arco-dropdown:visible');
-    await expect(menu.locator('.arco-dropdown-option')).toHaveText(['备份数据', '备份并导出', '还原备份', '清空数据表']);
+    const options = menu.locator('.arco-dropdown-option');
+    await expect(options.filter({ hasText: /^备份数据$/ })).toHaveCount(1);
+    await expect(options.filter({ hasText: /^备份并导出$/ })).toHaveCount(1);
+    await expect(options.filter({ hasText: /^还原备份$/ })).toHaveCount(1);
+    await expect(options.filter({ hasText: /^清空数据表$/ })).toHaveCount(1);
+    const texts = await options.allInnerTexts();
+    const start = texts.indexOf('备份数据');
+    expect(texts.slice(start, start + 5)).toEqual(['备份数据', '备份并导出', '还原备份', '清空数据表', '复制页面预设骨架']);
 
     const cases = [
       { label: '备份并导出', content: '确认执行「备份并导出」？' },

@@ -45,7 +45,8 @@ const pageMeta = {
   // 真实后端 /meta 会下发 TenantId 搜索字段（大写 T），用于验证冲突值清理
   search: [
     { name: 'q', displayName: '关键字', typeName: 'String', kind: 'keyword' },
-    { name: 'TenantId', displayName: '租户编号', typeName: 'Int32' },
+    // 真实后端 TenantId 为 Int32，按 SPA-20r 不会渲染搜索项；这里以文本下发用于验证冲突参数清理
+    { name: 'TenantId', displayName: '租户编号', typeName: 'String' },
   ],
   toolbar: [],
 };
@@ -232,6 +233,11 @@ async function mockAllApi(page: Page) {
       if (putCalls.length === 1) await sleep(700);
       return route.fulfill(json(ok(null)));
     }
+    if (method === 'POST' && /^\/api\/Admin\/TenantUser\/(enable|disable)Select$/.test(pathname)) {
+      putCalls.push(`${pathname}:${url.searchParams.get('tenantId')}`);
+      if (putCalls.length === 1) await sleep(700);
+      return route.fulfill(json(ok(null)));
+    }
     if (method === 'GET' && pathname.endsWith('/TenantUser/export')) {
       exportCalls.push(url.search);
       return route.fulfill({
@@ -389,7 +395,7 @@ test('导出地址只带唯一 route tenantId 与当前筛选，冲突 TenantId 
 
   const requestPromise = page.waitForRequest((request) => request.url().includes('/TenantUser/export'));
   const downloadPromise = page.waitForEvent('download');
-  await page.getByRole('button', { name: '导出' }).click();
+  await page.getByRole('button', { name: '高级' }).click();
   await page.locator('.arco-dropdown-option:visible').filter({ hasText: '导出 CSV' }).first().click();
   const [request, download] = await Promise.all([requestPromise, downloadPromise]);
 

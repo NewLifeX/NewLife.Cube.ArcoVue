@@ -13,7 +13,7 @@ test.describe('导入导出（Zip）', () => {
     await page.goto(LIST_PATH);
     await expect(page.locator(ROW).first()).toBeVisible({ timeout: 30_000 });
 
-    await page.getByRole('button', { name: '导出' }).click();
+    await page.getByRole('button', { name: '高级' }).click();
     await expect(page.getByText('导出 Zip', { exact: true })).toBeVisible();
 
     const reqPromise = page.waitForRequest((r) => r.url().includes('/export'), { timeout: 20_000 });

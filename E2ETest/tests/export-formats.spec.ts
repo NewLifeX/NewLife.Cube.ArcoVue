@@ -44,7 +44,7 @@ test.describe('全格式导出', () => {
       await page.getByRole('button', { name: '搜索' }).click();
       await expect(page.locator('.arco-table-element tbody tr')).toHaveCount(1);
 
-      await page.getByRole('button', { name: '导出' }).click();
+      await page.getByRole('button', { name: '高级' }).click();
       const option = page.locator('.arco-dropdown-option:visible').filter({ hasText: format.label }).first();
       await expect(option).toBeVisible();
 
@@ -60,7 +60,8 @@ test.describe('全格式导出', () => {
       expect(url.origin).toBe(new URL(BASE_URL).origin);
       expect(url.pathname).toBe('/api/Admin/Parameter/export');
       expect(url.searchParams.get('format')).toBe(format.key);
-      expect(url.searchParams.get('Category')).toBe(prefix);
+      // 元数据下发 queryName 小驼峰（category）；后端参数绑定大小写不敏感
+      expect(url.searchParams.get('category') ?? url.searchParams.get('Category')).toBe(prefix);
       expect(download.suggestedFilename().toLowerCase()).toContain(`.${format.ext}`);
 
       const file = await download.path();

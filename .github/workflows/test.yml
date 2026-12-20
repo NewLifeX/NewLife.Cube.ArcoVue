@@ -10,6 +10,7 @@ on:
 jobs:
   build-test:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
 
     steps:
     - name: Checkout
@@ -53,3 +54,110 @@ jobs:
 
     - name: Build .NET solution
       run: dotnet build 魔方ArcoVue.slnx -c Release
+
+  e2e:
+    name: e2e
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v7
+      with:
+        fetch-depth: 0
+
+    - name: Setup pnpm
+      uses: pnpm/action-setup@v6
+      with:
+        version: 9
+
+    - name: Setup node
+      uses: actions/setup-node@v7
+      with:
+        node-version: 24
+        cache: pnpm
+        cache-dependency-path: |
+          NewLife.Cube.ArcoVue/web/pnpm-lock.yaml
+          E2ETest/pnpm-lock.yaml
+
+    - name: Build web (wwwroot)
+      working-directory: NewLife.Cube.ArcoVue/web
+      run: |
+        pnpm install --frozen-lockfile
+        pnpm build
+
+    - name: Install E2E dependencies
+      working-directory: E2ETest
+      run: |
+        pnpm install --frozen-lockfile
+        pnpm exec playwright install --with-deps chromium
+
+    - name: Setup dotNET
+      uses: actions/setup-dotnet@v6
+      with:
+        dotnet-version: |
+          8.x
+          9.x
+          10.x
+          11.x
+
+    - name: Build UserCenter (Debug)
+      run: dotnet build UserCenter/UserCenter.csproj -c Debug --nologo
+
+    - name: Start UserCenter (fresh SQLite)
+      run: |
+        cd Bin/UserCenter
+        ASPNETCORE_URLS=http://localhost:7116 ASPNETCORE_ENVIRONMENT=Development nohup dotnet UserCenter.dll > user-center.log 2>&1 &
+        for i in $(seq 1 60); do
+          if curl -sf -X POST http://localhost:7116/Auth/Login -H 'Content-Type: application/json' -d '{"username":"admin","password":"admin"}' > /tmp/login.json; then
+            echo "UserCenter is up"
+            exit 0
+          fi
+          sleep 2
+        done
+        echo "UserCenter failed to start"
+        cat user-center.log
+        exit 1
+
+    - name: Run E2E
+      working-directory: E2ETest
+      env:
+        E2E_BASE_URL: http://localhost:7116
+        E2E_NO_WEBSERVER: '1'
+      run: pnpm exec playwright test --timeout=180000 --global-timeout=1800000
+
+    - name: Run mock E2E
+      working-directory: E2ETest
+      run: pnpm test:mock
+
+    - name: Start Vite for mock tenant cases
+      working-directory: NewLife.Cube.ArcoVue/web
+      run: |
+        nohup pnpm exec vite --host 127.0.0.1 --port 5199 --strictPort > /tmp/vite-mock.log 2>&1 &
+        for i in $(seq 1 30); do
+          if curl -sf http://127.0.0.1:5199/ > /dev/null; then
+            echo "Vite mock server is up"
+            exit 0
+          fi
+          sleep 1
+        done
+        echo "Vite mock server failed to start"
+        cat /tmp/vite-mock.log
+        exit 1
+
+    - name: Run mock tenant E2E
+      working-directory: E2ETest
+      env:
+        E2E_MOCK_BASE_URL: http://127.0.0.1:5199
+      run: pnpm test:mock:tenants
+
+    - name: Upload E2E artifacts
+      if: always()
+      uses: actions/upload-artifact@v7
+      with:
+        name: e2e
+        path: |
+          E2ETest/playwright-report/**
+          E2ETest/test-results/**
+          Bin/UserCenter/user-center.log
+        if-no-files-found: ignore

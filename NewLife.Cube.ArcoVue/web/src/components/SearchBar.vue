@@ -14,16 +14,16 @@
         <!-- 用户等大基数关联：远程模糊选择，提交用户编号 -->
         <UserSearchSelect
           v-if="controlOf(field).kind === 'user'"
-          :model-value="model[field.name] as any"
-          @update:model-value="(v: any) => setValue(field.name, v)"
+          :model-value="model[searchKeyOf(field)] as any"
+          @update:model-value="(v: any) => setValue(searchKeyOf(field), v)"
         />
 
         <!-- 其它关联表（SPA-20r）：有 mapProvider 无数据源时远程模糊搜索，提交关联键 -->
         <MapSelect
           v-else-if="controlOf(field).kind === 'map'"
-          :model-value="model[field.name] as any"
+          :model-value="model[searchKeyOf(field)] as any"
           :provider="controlOf(field).provider!"
-          @update:model-value="(v: any) => setValue(field.name, v ?? '')"
+          @update:model-value="(v: any) => setValue(searchKeyOf(field), v ?? '')"
         />
 
         <!-- 日期区间 -->
@@ -43,7 +43,7 @@
           :model-value="booleanValue(field)"
           type="button"
           size="small"
-          @change="(v: any) => setValue(field.name, v === '' ? '' : v === true || v === 'true')"
+          @change="(v: any) => setValue(searchKeyOf(field), v === '' ? '' : v === true || v === 'true')"
         >
           <a-radio value="">{{ t('全部') }}</a-radio>
           <a-radio :value="true">{{ t('是') }}</a-radio>
@@ -53,11 +53,11 @@
         <!-- 数值区间 -->
         <a-input-group v-else-if="controlOf(field).kind === 'numberRange'" compact>
           <a-input-number
-            :model-value="numberOrUndefined(model[field.name])"
+            :model-value="numberOrUndefined(model[searchKeyOf(field)])"
             :placeholder="t('开始')"
             :hide-button="true"
             style="width: 110px"
-            @update:model-value="(v: any) => setValue(field.name, v ?? '')"
+            @update:model-value="(v: any) => setValue(searchKeyOf(field), v ?? '')"
           />
           <a-input-number
             :model-value="numberOrUndefined(model[(field as any).end])"
@@ -101,11 +101,11 @@
         <!-- 其它文本 -->
         <a-input
           v-else
-          :model-value="textValue(field.name)"
+          :model-value="textValue(searchKeyOf(field))"
           :placeholder="searchPlaceholder(field)"
           allow-clear
           style="width: 180px"
-          @update:model-value="(v: string) => setValue(field.name, v)"
+          @update:model-value="(v: string) => setValue(searchKeyOf(field), v)"
           @press-enter="emit('search')"
         />
       </a-form-item>
@@ -145,7 +145,7 @@ import cubeApi from '@/api';
 import MapSelect from '@/components/MapSelect.vue';
 import UserSearchSelect from '@/components/UserSearchSelect.vue';
 import { createLovLoader, optionsFromDataSource, type LovOption } from '@/utils/lov';
-import { isKeywordField, resolveSearchControl, searchPlaceholder, type SearchControlInfo } from '@/utils/search';
+import { isKeywordField, resolveSearchControl, searchKeyOf, searchPlaceholder, type SearchControlInfo } from '@/utils/search';
 import { t } from '@/utils/i18n';
 
 const model = defineModel<Record<string, unknown>>({ required: true });
@@ -170,7 +170,7 @@ const props = defineProps<{ fields: DataField[]; loading?: boolean }>();
 
 /** 关键字查询项（kind=keyword）：最后一个查询项，紧邻搜索按钮且无标签 */
 const keywordField = computed(() => props.fields.find((field) => isKeywordField(field)));
-const keywordName = computed(() => keywordField.value?.name ?? 'q');
+const keywordName = computed(() => (keywordField.value ? searchKeyOf(keywordField.value) : 'q'));
 /** 可渲染的条件字段：无数据源无映射的纯数值列按约定整条不渲染（SPA-20r） */
 const conditionFields = computed(() =>
   props.fields.filter((field) => !isKeywordField(field) && controlOf(field).kind !== 'hidden'),
@@ -216,7 +216,7 @@ function numberOrUndefined(value: unknown): number | undefined {
 }
 
 function booleanValue(field: DataField): '' | boolean {
-  const value = model.value[field.name];
+  const value = model.value[searchKeyOf(field)];
   if (value === true || value === 'true' || value === 1 || value === '1') return true;
   if (value === false || value === 'false' || value === 0 || value === '0') return false;
   return '';
@@ -228,7 +228,7 @@ function optionsOf(field: DataField): LovOption[] {
 }
 
 function selectValue(field: DataField): unknown {
-  const value = model.value[field.name];
+  const value = model.value[searchKeyOf(field)];
   if (controlOf(field).multiple) {
     if (Array.isArray(value)) return value;
     if (typeof value === 'string' && value) return value.split(',').filter(Boolean);
@@ -240,10 +240,10 @@ function selectValue(field: DataField): unknown {
 function setSelect(field: DataField, value: unknown) {
   if (controlOf(field).multiple) {
     const list = Array.isArray(value) ? value.map(String) : [];
-    model.value[field.name] = list.join(',');
+    model.value[searchKeyOf(field)] = list.join(',');
     return;
   }
-  model.value[field.name] = castOptionValue(field, value);
+  model.value[searchKeyOf(field)] = castOptionValue(field, value);
 }
 
 /** 数据源键为数字时按数值提交，避免后端枚举解析失败 */
@@ -258,7 +258,7 @@ function setValue(key: string, value: unknown) {
 }
 
 function rangeValue(field: DataField & { end?: string }): [string, string] | undefined {
-  const start = model.value[field.name];
+  const start = model.value[searchKeyOf(field)];
   const end = field.end ? model.value[field.end] : undefined;
   if (!start && !end) return undefined;
   return [String(start ?? ''), String(end ?? '')];
@@ -266,7 +266,7 @@ function rangeValue(field: DataField & { end?: string }): [string, string] | und
 
 function setRange(field: DataField & { end?: string }, value: unknown) {
   const pair = Array.isArray(value) ? value : [];
-  model.value[field.name] = pair[0] ?? '';
+  model.value[searchKeyOf(field)] = pair[0] ?? '';
   if (field.end) model.value[field.end] = pair[1] ?? '';
 }
 
@@ -282,7 +282,7 @@ async function initArea(field: DataField) {
     cascade = createAreaCascade(cubeApi.area, Number(field.props?.areaLevel ?? 3) || 3);
     areaCascades.set(field.name, cascade);
   }
-  const state = await cascade.init(Number(model.value[field.name] ?? 0) || 0);
+  const state = await cascade.init(Number(model.value[searchKeyOf(field)] ?? 0) || 0);
   areaStates[field.name] = { options: state.options, path: state.path };
 }
 
@@ -291,7 +291,7 @@ async function onAreaChange(field: DataField, level: number, value: unknown) {
   if (!cascade) return;
   const state = await cascade.selectLevel(level, value === '' || value == null ? null : Number(value));
   areaStates[field.name] = { options: state.options, path: state.path };
-  model.value[field.name] = state.value ?? '';
+  model.value[searchKeyOf(field)] = state.value ?? '';
 }
 
 // ── 值集加载 ──
@@ -307,7 +307,7 @@ async function loadOptions(field: DataField) {
 
 function resetAll() {
   for (const field of props.fields) {
-    delete model.value[field.name];
+    delete model.value[searchKeyOf(field)];
     const end = (field as DataField & { end?: string }).end;
     if (end) delete model.value[end];
   }

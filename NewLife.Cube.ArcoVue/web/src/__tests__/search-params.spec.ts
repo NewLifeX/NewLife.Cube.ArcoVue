@@ -7,6 +7,7 @@ import {
   hasBusinessConditions,
   hasSearchConditions,
   isEmptySearchValue,
+  searchKeyOf,
 } from '@/utils/search';
 
 const fields = [
@@ -53,5 +54,22 @@ describe('搜索参数构建', () => {
     const text = describeSearchParams({ Status: '1', Q: '张三' }, fields);
     expect(text).toContain('状态=1');
     expect(text).toContain('关键字=张三');
+  });
+
+  it('搜索键优先使用后端下发的 queryName（小驼峰/专用筛选名），缺省才回退 name', () => {
+    const custom = [
+      { name: 'Keyword', queryName: 'q', displayName: '关键字', kind: 'keyword' },
+      { name: 'TenantId', queryName: 'filterTenantId', displayName: '租户', typeName: 'Int32' },
+      { name: 'Category', displayName: '类别', typeName: 'String' },
+    ] as DataField[];
+    expect(searchKeyOf(custom[0])).toBe('q');
+    expect(searchKeyOf(custom[1])).toBe('filterTenantId');
+    expect(searchKeyOf(custom[2])).toBe('Category');
+    expect(buildSearchParams(custom, { q: ' 张三 ', filterTenantId: 7, Category: 'A' })).toEqual({
+      q: '张三',
+      filterTenantId: 7,
+      Category: 'A',
+    });
+    expect(describeSearchParams({ filterTenantId: 7 }, custom)).toContain('租户=7');
   });
 });

@@ -61,7 +61,7 @@
 
         <!-- 搜索区（C-02：全控件 + 折叠 + 重置） -->
         <SearchBar
-          v-if="showSearch && searchFields.length"
+          v-if="showSearch && !sharing && searchFields.length"
           v-model="searchForm"
           :fields="searchFields"
           :loading="loading"
@@ -116,6 +116,12 @@
               <template #icon><icon-delete /></template>
               {{ t('批量删除') }}
             </a-button>
+            <a-button v-if="canToggleEnable && selectable" :disabled="!selectedKeys.length" @click="batchSetEnabled(true)">
+              {{ t('批量启用') }}
+            </a-button>
+            <a-button v-if="canToggleEnable && selectable" :disabled="!selectedKeys.length" @click="batchSetEnabled(false)">
+              {{ t('批量停用') }}
+            </a-button>
             <a-button @click="refresh">
               <template #icon><icon-refresh /></template>
               {{ t('刷新') }}
@@ -136,16 +142,28 @@
               :fields="allListFields"
               @change="onColumnPrefsChange"
             />
-            <a-dropdown v-if="state.canDevelop" @select="handleDevelop">
-              <a-button status="warning">
-                <template #icon><icon-thunderbolt /></template>
+            <a-dropdown v-if="showAdvanced" @select="handleAdvanced">
+              <a-button data-testid="advanced-menu">
+                <template #icon><icon-more /></template>
                 {{ t('高级') }}
               </a-button>
               <template #content>
-                <a-doption value="Backup">{{ t('备份数据') }}</a-doption>
-                <a-doption value="BackupAndExport">{{ t('备份并导出') }}</a-doption>
-                <a-doption value="Restore">{{ t('还原备份') }}</a-doption>
-                <a-doption value="Clear">{{ t('清空数据表') }}</a-doption>
+                <a-dgroup v-if="showExport" :title="t('导出')">
+                  <a-doption v-for="format in exportFormats" :key="format.key" :value="'export:' + format.key">
+                    {{ format.label }}
+                  </a-doption>
+                </a-dgroup>
+                <a-dgroup v-if="showImport || canShare" :title="t('更多操作')">
+                  <a-doption v-if="showImport" value="import">{{ t('导入') }}</a-doption>
+                  <a-doption v-if="canShare" value="share">{{ t('分享当前查询') }}</a-doption>
+                </a-dgroup>
+                <a-dgroup v-if="state.canDevelop" :title="t('开发操作')">
+                  <a-doption value="Backup">{{ t('备份数据') }}</a-doption>
+                  <a-doption value="BackupAndExport">{{ t('备份并导出') }}</a-doption>
+                  <a-doption value="Restore">{{ t('还原备份') }}</a-doption>
+                  <a-doption value="Clear">{{ t('清空数据表') }}</a-doption>
+                  <a-doption value="preset">{{ t('复制页面预设骨架') }}</a-doption>
+                </a-dgroup>
               </template>
             </a-dropdown>
           </a-space>
@@ -161,22 +179,6 @@
             >
               {{ item.displayName || item.name }}
             </a-button>
-            <a-dropdown v-if="showExport" @select="(value: unknown) => handleExport(String(value ?? ''))">
-              <a-button>
-                <template #icon><icon-export /></template>
-                {{ t('导出') }}
-                <icon-down />
-              </a-button>
-              <template #content>
-                <a-doption v-for="format in exportFormats" :key="format.key" :value="format.key">
-                  {{ format.label }}
-                </a-doption>
-              </template>
-            </a-dropdown>
-            <a-button v-if="showImport" @click="chooseImport">
-              <template #icon><icon-upload /></template>
-              {{ t('导入') }}
-            </a-button>
             <input ref="importInput" type="file" class="hidden-input" accept=".xls,.xlsx,.csv,.json,.zip" @change="onImportFile" />
             <input ref="actionInput" type="file" class="hidden-input" @change="onActionFile" />
           </a-space>
@@ -186,8 +188,6 @@
         <div v-if="selectable && selectedKeys.length" class="batch-bar">
           <span class="batch-text">{{ t('list.toolbar.selected', selectedKeys.length) }}</span>
           <a-space wrap>
-            <a-button v-if="canToggleEnable" size="small" @click="batchSetEnabled(true)">{{ t('批量启用') }}</a-button>
-            <a-button v-if="canToggleEnable" size="small" @click="batchSetEnabled(false)">{{ t('批量停用') }}</a-button>
             <a-button v-if="isUserPage && showEdit" size="small" @click="openRoleAssign">{{ t('分配角色') }}</a-button>
             <a-button v-for="item in batchToolbar" :key="'batch-' + item.name" size="small" @click="runToolbarItem(item)">
               {{ item.displayName || item.name }}
@@ -452,6 +452,23 @@
         </a-form-item>
       </a-form>
     </a-modal>
+
+    <!-- 列表限时分享（K-01）：生成可复制链接、展示有效期并可撤销 -->
+    <a-modal v-model:visible="shareVisible" :title="t('分享当前查询')" :width="560" :footer="false" unmount-on-close>
+      <a-spin :loading="shareLoading" style="width: 100%">
+        <a-alert v-if="shareError" type="error" show-icon :title="shareError" class="page-alert" />
+        <template v-else-if="shareResult">
+          <p class="share-expire">{{ t('链接有效期至：{0}', shareResult.expire || '-') }}</p>
+          <a-input :model-value="shareResult.url" readonly data-testid="share-url" />
+          <a-space wrap style="margin-top: 12px">
+            <a-button type="primary" @click="copyShare">{{ t('复制链接') }}</a-button>
+            <a-button status="danger" :loading="shareRevoking" @click="revokeShare">{{ t('撤销分享') }}</a-button>
+            <a-button @click="shareVisible = false">{{ t('关闭') }}</a-button>
+          </a-space>
+        </template>
+        <a-empty v-else-if="!shareLoading" :description="t('分享链接不可用')" />
+      </a-spin>
+    </a-modal>
   </div>
 </template>
 
@@ -461,17 +478,14 @@ import { useRoute, useRouter } from 'vue-router';
 import { Input, Message, Modal, Switch } from '@arco-design/web-vue';
 import {
   IconDelete,
-  IconDown,
-  IconExport,
   IconMore,
   IconPlus,
   IconRefresh,
-  IconThunderbolt,
-  IconUpload,
 } from '@arco-design/web-vue/es/icon';
 import {
   ApiError,
   EXPORT_FORMATS,
+  expandPageMeta,
   getPagePreset,
   MaxBatchDelete,
   normalizeChartList,
@@ -525,6 +539,16 @@ import { cellWidthClassOf, resolveColumnWidthRange } from '@/utils/fieldMeta';
 import { findModelKey, readRowId } from '@/utils/modelField';
 import { applyColumnPrefs, loadColumnPrefs, saveColumnPrefs, type ColumnPrefs } from '@/utils/prefs';
 import { getFieldRenderer, getPageRenderer, getToolbarRenderer } from '@/utils/renderers';
+import { buildPagePresetSnippet } from '@/utils/pagePreset';
+import {
+  draftPayload,
+  formDraftScope,
+  readDraft,
+  removeDraft,
+  removeSavedDraft,
+  writeDraft,
+  type FormDraft,
+} from '@/utils/formDraft';
 import { buildSearchParams, businessSearchParams, describeSearchParams, isSearchableField } from '@/utils/search';
 import { tenantHeaders } from '@/utils/tenant';
 import {
@@ -537,11 +561,63 @@ import {
   type TenantScopeSnapshot,
 } from '@/utils/tenantScope';
 import { buildTreeRows, detectTreeField } from '@/utils/tree';
+import { triggerBlobDownload } from '@/utils/download';
+import {
+  readSharePayload,
+  readShareToken,
+  stripShareCredentialParams,
+  type ListShareResult,
+} from '@/utils/share';
 
 const route = useRoute();
 const router = useRouter();
 const userStore = useUserStore();
 const typePath = computed(() => '/' + ((route.params.type as string[]) || []).join('/'));
+/** 列表分享凭据（只放 X-Share 请求头）与当前是否为分享接收页 */
+const shareToken = computed(() => readShareToken(route.query as Record<string, unknown>));
+const sharing = computed(() => !!shareToken.value);
+
+function sharedPath(type: string): string {
+  const normalized = type.startsWith('/') ? type : `/${type}`;
+  return normalized.replace(/\/+$/, '');
+}
+
+/** 分享页元数据走匿名接口；凭据只放 X-Share 请求头，链接查询条件不发送 */
+async function loadSharedMeta(type: string) {
+  const res = await cubeApi.client.get(`/api${sharedPath(type)}/shared/meta`, {
+    headers: { 'X-Share': shareToken.value },
+  });
+  const body = res?.data as { code?: number; message?: string; data?: unknown } | undefined;
+  if (!body || body.code !== 0) throw new Error(body?.message || '分享链接无效或已过期');
+  return { ...body, data: expandPageMeta((body.data ?? {}) as Record<string, unknown>) };
+}
+
+/** 分享页列表只发送分页参数；筛选、租户与凭据均在服务端令牌范围里 */
+async function loadSharedList(type: string, params: Record<string, unknown> = {}) {
+  const safe: Record<string, unknown> = {};
+  const pageIndex = Number(params.pageIndex);
+  const pageSize = Number(params.pageSize);
+  if (Number.isFinite(pageIndex) && pageIndex > 1) safe.pageIndex = Math.trunc(pageIndex);
+  if (Number.isFinite(pageSize) && pageSize > 0 && Math.trunc(pageSize) !== 20) safe.pageSize = Math.trunc(pageSize);
+  const res = await cubeApi.client.get(`/api${sharedPath(type)}/shared`, {
+    headers: { 'X-Share': shareToken.value },
+    params: safe,
+  });
+  const body = res?.data as { code?: number; message?: string } | undefined;
+  if (!body || body.code !== 0) throw new Error(body?.message || '分享链接无效或已过期');
+  return body;
+}
+
+const logicApi = {
+  ...cubeApi,
+  page: {
+    ...cubeApi.page,
+    getPage: (type: string, options?: { refresh?: boolean }) =>
+      sharing.value ? loadSharedMeta(type) : cubeApi.page.getPage(type, options),
+    getList: (type: string, params: Record<string, unknown> = {}) =>
+      sharing.value ? loadSharedList(type, params) : cubeApi.page.getList(type, params),
+  },
+} as typeof cubeApi;
 
 // ── 租户作用域（仅 /Admin/TenantUser?tenantId=…）：随页面所有请求与危险确认生效 ──
 const tenantScope = new TenantScope();
@@ -553,7 +629,6 @@ const scopedActionsReady = computed(() => !isTenantUserPage.value || routeTenant
 
 // ── 页头：MenuTree 专用解析，左侧菜单名、右侧 remark ──
 const pageMenu = computed(() => findPageMenu(userStore.menus ?? [], typePath.value));
-const pageTitle = computed(() => menuTitle(pageMenu.value));
 const pageRemark = computed(() => menuRemark(pageMenu.value));
 
 // ── 页面状态（PageLogic 驱动） ──
@@ -586,12 +661,15 @@ const state = reactive<PageState>({
 });
 
 const logic = new PageLogic({
-  api: cubeApi,
+  api: logicApi,
   update: (partial) => Object.assign(state, partial),
   menuPermissions: () => userStore.getMenuPermission(typePath.value),
   userPermission: () => userStore.userInfo?.permission,
   isSystemAdmin: () => !!userStore.userInfo?.isSystemAdmin,
 });
+const pageTitle = computed(
+  () => menuTitle(pageMenu.value) || (sharing.value ? state.entity?.displayName || state.entity?.name || '' : ''),
+);
 
 // ── 元数据 ──
 const initializing = ref(true);
@@ -627,6 +705,12 @@ const tableData = ref<Record<string, unknown>[]>([]);
 const loading = ref(false);
 const dataError = ref('');
 const selectedKeys = ref<(string | number)[]>([]);
+// 列表分享弹窗状态
+const shareVisible = ref(false);
+const shareLoading = ref(false);
+const shareError = ref('');
+const shareRevoking = ref(false);
+const shareResult = ref<ListShareResult | null>(null);
 const pagination = reactive({
   current: 1,
   pageSize: 20,
@@ -666,6 +750,15 @@ const formFields = computed(() => {
   const fields = mappings.map((item) => item.field);
   return fields.length ? fields : [...state.addFields, ...state.editFields].map((item) => item.field);
 });
+/** 表单草稿作用域：站点 + 实体 + 租户作用域 + 对象（新增）或主键（编辑） */
+const formDraftKey = computed(() =>
+  formDraftScope({
+    namespace: typeof window !== 'undefined' ? window.location.origin : 'local',
+    collection: `${typePath.value}@${routeTenantId.value}`,
+    key: isEdit.value ? (formRecordId.value ?? '') : null,
+    mode: isEdit.value ? 'edit' : 'add',
+  }),
+);
 
 /** 按 Category 分组：未分类字段归入默认组并置首，默认组键为空串，避免与同名分类合并 */
 function groupByCategory(fields: DataField[], filter?: (field: DataField) => boolean) {
@@ -713,13 +806,16 @@ const chartAvailable = computed(() => chartList.value.length > 0);
 const isReadOnly = computed(() => state.pageSetting?.isReadOnly === true);
 const canAdd = computed(() => state.canAdd && !isReadOnly.value);
 const canEdit = computed(() => state.canEdit && !isReadOnly.value);
-const showAdd = computed(() => canAdd.value && state.pageSetting?.enableAdd !== false && scopedActionsReady.value);
-const showEdit = computed(() => canEdit.value && scopedActionsReady.value);
-const showDelete = computed(() => state.canDelete && !isReadOnly.value && scopedActionsReady.value);
-const showExport = computed(() => state.canExport && state.pageSetting?.enableToolbar !== false && scopedActionsReady.value);
-const showImport = computed(() => state.canImport && state.pageSetting?.enableToolbar !== false && scopedActionsReady.value);
+const showAdd = computed(() => canAdd.value && state.pageSetting?.enableAdd !== false && scopedActionsReady.value && !sharing.value);
+const showEdit = computed(() => canEdit.value && scopedActionsReady.value && !sharing.value);
+const showDelete = computed(() => state.canDelete && !isReadOnly.value && scopedActionsReady.value && !sharing.value);
+const showExport = computed(() => state.canExport && state.pageSetting?.enableToolbar !== false && scopedActionsReady.value && !sharing.value);
+const showImport = computed(() => state.canImport && state.pageSetting?.enableToolbar !== false && scopedActionsReady.value && !sharing.value);
+const canShare = computed(() => showExport.value && !configMode.value && !isReadOnly.value);
+/** 高级菜单统一收纳导出、导入、分享与开发操作（与最新 Vue 皮肤一致） */
+const showAdvanced = computed(() => showExport.value || showImport.value || canShare.value || state.canDevelop === true);
 const showFooter = computed(() => state.pageSetting?.enableFooter !== false);
-const selectable = computed(() => state.pageSetting?.enableSelect !== false);
+const selectable = computed(() => !sharing.value && state.pageSetting?.enableSelect !== false);
 const exportFormats = EXPORT_FORMATS;
 
 /** 工具栏按钮是否要求选中数据：显式声明或提交字段含 keys */
@@ -742,18 +838,16 @@ const batchToolbar = computed(() =>
   ),
 );
 
-/** 是否为可启停的布尔字段：字段名 Enable/Enabled/IsEnabled，且类型为 Boolean */
+/** 是否为可启停的布尔字段：仅 Enable 列，且类型为 Boolean */
 function isEnableField(field: DataField): boolean {
-  return (
-    ['enable', 'enabled', 'isenabled'].includes((field.name ?? '').toLowerCase()) && (field.typeName ?? '').toLowerCase() === 'boolean'
-  );
+  return (field.name ?? '').toLowerCase() === 'enable' && (field.typeName ?? '').toLowerCase() === 'boolean';
 }
 
-/** 可批量启停的布尔字段（Enable/Enabled/IsEnabled） */
+/** 可批量启停的布尔字段（Enable） */
 const enableField = computed(() => allListFields.value.find((field) => isEnableField(field)));
 
 /** 行内启停可用：可编辑、页面非只读、字段非只读、租户作用域已就绪 */
-const canToggleEnable = computed(() => canEdit.value && scopedActionsReady.value && enableField.value?.readOnly !== true);
+const canToggleEnable = computed(() => canEdit.value && scopedActionsReady.value && !sharing.value && enableField.value?.readOnly !== true);
 
 /** 删除全部：必须有业务查询条件（排序不算），后端也会二次校验 */
 const canDeleteAll = computed(() => showDelete.value && Object.keys(businessConditionsOf(currentQuery())).length > 0);
@@ -818,6 +912,7 @@ function formKeyOf(field: DataField, model: Record<string, unknown>): string {
 function setFormValue(model: Record<string, unknown>, field: DataField, value: unknown) {
   model[formKeyOf(field, model)] = value;
   formDirty.value = true;
+  saveFormDraft();
 }
 
 /** 宽字段（长文本、富文本、JSON 等）占满整行 */
@@ -1067,7 +1162,7 @@ function cellRender(column: { dataIndex?: string }, record: Record<string, unkno
     return h(Switch, {
       modelValue: value === true || value === 1 || value === '1' || value === 'true' || value === 'True',
       size: 'small',
-      disabled: !canToggleEnable.value || isDeletedRow(record),
+      disabled: !canToggleEnable.value || readRowId(record) == null || isDeletedRow(record),
       loading: togglingRowKey.value === String(readRowId(record)),
       onChange: (checked: string | number | boolean) => void toggleRowEnabled(record, field, checked === true),
     });
@@ -1103,7 +1198,7 @@ async function loadMeta() {
   traceId.value = `local-${Date.now().toString(36)}`;
   configMode.value = false;
   try {
-    const page = await cubeApi.page.getPage(typePath.value);
+    const page = await logicApi.page.getPage(typePath.value);
     const meta = (page.data ?? {}) as Record<string, any>;
     const rawAdd = meta.addForm ?? meta.fields?.form?.addForm;
     const rawEdit = meta.editForm ?? meta.fields?.form?.editForm;
@@ -1127,7 +1222,7 @@ async function loadMeta() {
     }
 
     // 权限位依赖用户信息（isSystemAdmin / permission），先确保已加载，避免首次进入页面时按钮被误隐藏
-    if (!userStore.userInfo) {
+    if (!sharing.value && !userStore.userInfo) {
       try {
         await userStore.fetchUserInfo();
       } catch {
@@ -1135,12 +1230,28 @@ async function loadMeta() {
       }
     }
 
+    // 租户平台管理仅系统管理后台可用：普通租户模式直达 URL 也给出明确说明
+    if (typePath.value.toLowerCase() === '/admin/tenant' && (userStore.userInfo?.tenantId ?? 0) > 0) {
+      metaError.value = t('租户平台管理仅在系统管理后台开放，请先切换到系统管理后台。');
+      return;
+    }
+
     await logic.loadFields(typePath.value);
+    if (sharing.value) {
+      // 分享页强制只读，锁定查询条件由服务端令牌解析
+      state.pageSetting = { ...(state.pageSetting ?? {}), isReadOnly: true };
+    }
     installColumnPrefs();
     await loadChartData();
     await loadData();
   } catch (ex) {
-    metaError.value = ex instanceof Error ? t('页面元数据加载失败：{0}', ex.message) : t('页面元数据加载失败，当前皮肤可能暂不支持该页面');
+    metaError.value = sharing.value
+      ? ex instanceof Error
+        ? t('分享链接不可用：{0}', ex.message)
+        : t('分享链接无效或已过期')
+      : ex instanceof Error
+        ? t('页面元数据加载失败：{0}', ex.message)
+        : t('页面元数据加载失败，当前皮肤可能暂不支持该页面');
   } finally {
     initializing.value = false;
   }
@@ -1190,7 +1301,7 @@ async function loadData() {
   selectedKeys.value = [];
   try {
     logic.setPagination(pagination.current, pagination.pageSize);
-    await logic.loadData(typePath.value, requestParams(snapshot));
+    await logic.loadData(typePath.value, sharing.value ? {} : requestParams(snapshot));
     // 乱序响应与旧租户响应一律丢弃，只有当前代数的最后一次请求可以落 UI
     if (seq !== dataRequestSeq || !tenantScope.isCurrent(snapshot)) return;
     tableData.value = treeField.value
@@ -1259,6 +1370,10 @@ async function ensureChinaMap(): Promise<void> {
 }
 
 async function loadChartData() {
+  if (sharing.value) {
+    chartList.value = [];
+    return;
+  }
   const snapshot = tenantScope.snapshot();
   try {
     const list = normalizeChartList(await logic.loadChart(typePath.value));
@@ -1468,37 +1583,122 @@ function applyQueryDefaults(fields: DataField[]) {
   }
 }
 
+let formRequestSeq = 0;
+
+/** 表单草稿快照：按字段 name 存可编辑的简单值，不保存对象和只读字段 */
+function draftSnapshot(): Record<string, unknown> {
+  const values: Record<string, unknown> = {};
+  for (const field of formFields.value) {
+    if (isReadOnlyField(field)) continue;
+    const value = formData[formKeyOf(field, formData)];
+    if (
+      value === undefined ||
+      value === null ||
+      typeof value === 'string' ||
+      typeof value === 'boolean' ||
+      (typeof value === 'number' && Number.isFinite(value))
+    ) {
+      values[field.name] = value;
+    } else if (Array.isArray(value) && value.every((item) => ['string', 'number', 'boolean'].includes(typeof item))) {
+      values[field.name] = [...value];
+    }
+  }
+  return values;
+}
+
+function saveFormDraft(): FormDraft | null {
+  if (!formVisible.value || configMode.value) return null;
+  try {
+    return writeDraft(sessionStorage, formDraftKey.value, draftSnapshot());
+  } catch {
+    return null;
+  }
+}
+
+/** 把旧草稿恢复到当前表单；只接受当前仍存在且可编辑的字段 */
+function restoreFormDraft(): boolean {
+  try {
+    const draft = readDraft(sessionStorage, formDraftKey.value);
+    if (!draft) return false;
+    const restored = draftPayload(
+      draft,
+      formFields.value.map((field) => ({
+        name: field.name,
+        hidden: (field as DataField & { hidden?: boolean }).hidden === true,
+        isReadOnly: isReadOnlyField(field),
+      })),
+    );
+    if (!Object.keys(restored).length) return false;
+    for (const field of formFields.value) {
+      if (!(field.name in restored)) continue;
+      formData[formKeyOf(field, formData)] = toFormValue(field, restored[field.name]);
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function applyEditValues(source: Record<string, unknown>) {
+  for (const field of formFields.value) {
+    const sourceKey = resolveModelKey(field, source);
+    const value = field.mapField ? source[sourceKey] ?? source[field.name] : source[sourceKey];
+    if (value !== undefined) formData[formKeyOf(field, formData)] = toFormValue(field, value);
+  }
+  const id = readRowId(source) ?? formRecordId.value;
+  if (id != null) {
+    formRecordId.value = id;
+    const pkKey = resolveModelKey({ name: state.pkField }, formData);
+    formData[pkKey] = id;
+  }
+}
+
 function openAdd() {
   if (!scopedActionsReady.value) return;
+  formRequestSeq += 1;
+  formLoading.value = false;
   isEdit.value = false;
   clearForm();
   applyQueryDefaults(formFields.value);
   formVisible.value = true;
+  if (restoreFormDraft()) formDirty.value = true;
   setAiPageContext({ page: 'form', mode: 'add', id: 0, query: currentQuery() });
 }
 
-function openEdit(row: Record<string, unknown>) {
+async function openEdit(row: Record<string, unknown>) {
   if (!scopedActionsReady.value) return;
   if (!rowBelongsToScope(row)) {
     Message.warning(t('list.scopeChanged'));
     return;
   }
+  formRequestSeq += 1;
+  const seq = formRequestSeq;
+  formLoading.value = false;
   isEdit.value = true;
   clearForm();
   const id = readRowId(row);
   formRecordId.value = id;
-  for (const field of formFields.value) {
-    const sourceKey = resolveModelKey(field, row);
-    const value = field.mapField ? row[sourceKey] ?? row[field.name] : row[sourceKey];
-    if (value !== undefined) formData[formKeyOf(field, formData)] = toFormValue(field, value);
-  }
-  if (id != null) {
-    const pkKey = resolveModelKey({ name: state.pkField }, formData);
-    formData[pkKey] = id;
-  }
+  applyEditValues(row);
   formVisible.value = true;
   formDirty.value = false;
+  const restored = restoreFormDraft();
+  if (restored) formDirty.value = true;
   setAiPageContext({ page: 'form', mode: 'edit', id: id ?? 0, query: currentQuery() });
+  if (restored || id == null) return;
+
+  // 列表行可能缺少编辑字段：回源详情；用户已经开始输入或已换页时，迟到响应不得覆盖
+  const snapshot = tenantScope.snapshot();
+  formLoading.value = true;
+  try {
+    const res = await cubeApi.page.getDetail(typePath.value, id, tenantParam(snapshot));
+    if (seq !== formRequestSeq || !tenantScope.isCurrent(snapshot) || !formVisible.value) return;
+    const detail = res?.data;
+    if (detail && typeof detail === 'object' && !formDirty.value) applyEditValues(detail);
+  } catch {
+    /* 详情接口失败时保留列表行字段 */
+  } finally {
+    if (seq === formRequestSeq) formLoading.value = false;
+  }
 }
 
 /** AI 填表：把 fill_form 生成的字段值写入当前表单；列表页收到时自动打开新增弹窗 */
@@ -1525,11 +1725,12 @@ function applyAiValues(values: Record<string, unknown>): boolean {
     else formData[name] = value;
   }
   formDirty.value = true;
+  saveFormDraft();
   return true;
 }
 
 async function submitForm(): Promise<boolean> {
-  if (!scopedActionsReady.value) return false;
+  if (!scopedActionsReady.value || formLoading.value) return false;
   const snapshot = tenantScope.snapshot();
   const type = typePath.value;
   formError.value = '';
@@ -1542,6 +1743,13 @@ async function submitForm(): Promise<boolean> {
     return false;
   }
 
+  let attempted: FormDraft | null = null;
+  const draftScope = formDraftKey.value;
+  try {
+    attempted = saveFormDraft();
+  } catch {
+    /* 会话存储不可用时仍允许正常提交 */
+  }
   formLoading.value = true;
   try {
     if (!tenantScope.isCurrent(snapshot)) return false;
@@ -1552,6 +1760,13 @@ async function submitForm(): Promise<boolean> {
     if (!tenantScope.isCurrent(snapshot)) return false;
     Message.success(isEdit.value ? t('编辑成功') : t('新增成功'));
     formDirty.value = false;
+    if (attempted) {
+      try {
+        removeSavedDraft(sessionStorage, draftScope, attempted.revision);
+      } catch {
+        /* ignore */
+      }
+    }
     await loadData();
     return true;
   } catch (ex) {
@@ -1578,6 +1793,14 @@ function confirmCloseForm(): boolean {
     okText: t('放弃修改'),
     cancelText: t('继续编辑'),
     onOk: () => {
+      formRequestSeq += 1;
+      formLoading.value = false;
+      formDirty.value = false;
+      try {
+        removeDraft(sessionStorage, formDraftKey.value);
+      } catch {
+        /* ignore */
+      }
       formVisible.value = false;
     },
   });
@@ -2000,6 +2223,96 @@ function extensionOfFormat(format: string): string {
   return map[format] ?? 'dat';
 }
 
+/** 高级菜单：导出、导入、分享与开发操作的唯一入口 */
+async function handleAdvanced(value: unknown) {
+  const key = String(value ?? '');
+  if (!key) return;
+  if (key.startsWith('export:')) {
+    await handleExport(key.slice(7));
+    return;
+  }
+  if (key === 'import') {
+    chooseImport();
+    return;
+  }
+  if (key === 'share') {
+    await openShare();
+    return;
+  }
+  if (key === 'preset') {
+    await copyPreset();
+    return;
+  }
+  handleDevelop(key);
+}
+
+/** 复制当前页面的 preset 扩展骨架；只写剪贴板，不修改代码或请求后端 */
+async function copyPreset() {
+  try {
+    await navigator.clipboard.writeText(buildPagePresetSnippet(typePath.value));
+    Message.success(t('页面预设骨架已复制'));
+  } catch {
+    Message.warning(t('浏览器不支持剪贴板，请手动复制'));
+  }
+}
+
+/** 按当前查询生成限时分享链接；凭据不进 URL 查询，不把登录令牌写入分享范围 */
+async function openShare() {
+  if (!canShare.value || sharing.value) return;
+  shareVisible.value = true;
+  shareLoading.value = true;
+  shareError.value = '';
+  shareResult.value = null;
+  const captured = createScopedAction([]);
+  try {
+    const params = stripShareCredentialParams(captured.params);
+    const res = await cubeApi.client.get(`/api${sharedPath(captured.type)}/share`, { params });
+    if (!tenantScope.isCurrent(captured)) return;
+    const body = res?.data as { code?: number; message?: string; data?: unknown } | undefined;
+    if (!body || body.code !== 0) throw new Error(body?.message || t('list.share.failed'));
+    const result = readSharePayload(body, window.location.origin);
+    if (!result) throw new Error(t('list.share.failed'));
+    shareResult.value = result;
+  } catch (ex) {
+    shareError.value = ex instanceof Error ? ex.message : t('list.share.failed');
+  } finally {
+    shareLoading.value = false;
+  }
+}
+
+async function copyShare() {
+  const url = shareResult.value?.url ?? '';
+  if (!url) {
+    shareError.value = t('list.share.empty');
+    return;
+  }
+  try {
+    await navigator.clipboard.writeText(url);
+    Message.success(t('list.share.copied'));
+  } catch {
+    shareError.value = t('list.share.copyFailed');
+    Message.error(shareError.value);
+  }
+}
+
+async function revokeShare() {
+  const token = shareResult.value?.token;
+  if (!token || shareRevoking.value) return;
+  shareRevoking.value = true;
+  try {
+    const res = await cubeApi.client.post(`/api${sharedPath(typePath.value)}/share/revoke`, { token });
+    const body = res?.data as { code?: number; message?: string } | undefined;
+    if (!body || body.code !== 0) throw new Error(body?.message || t('list.share.revokeFailed'));
+    shareResult.value = null;
+    shareVisible.value = false;
+    Message.success(t('list.share.revoked'));
+  } catch (ex) {
+    shareError.value = ex instanceof Error ? ex.message : t('list.share.revokeFailed');
+  } finally {
+    shareRevoking.value = false;
+  }
+}
+
 function entityName(): string {
   return state.entity?.displayName || state.entity?.name || 'export';
 }
@@ -2225,7 +2538,7 @@ async function onActionFile(event: Event) {
   }
 }
 
-// ── 高级（开发模式 + 系统管理员） ──
+// ── 开发操作（高级菜单中，仅开发模式 + 系统管理员可见） ──
 function handleDevelop(action: unknown) {
   if (!scopedActionsReady.value) return;
   const act = String(action ?? '');
@@ -2244,10 +2557,24 @@ function handleDevelop(action: unknown) {
     onBeforeOk: async () => {
       if (!tenantScope.isCurrent(captured)) return false;
       try {
-        const res = await cubeApi.client.get(`${captured.type}/Develop`, { params: { act, ...(tenantParam(captured) ?? {}) } });
+        const url = `/api${sharedPath(captured.type)}/Develop`;
+        if (act === 'BackupAndExport') {
+          const res = await cubeApi.client.get(url, {
+            params: { act, ...(tenantParam(captured) ?? {}) },
+            responseType: 'blob',
+          });
+          if (!tenantScope.isCurrent(captured)) return false;
+          const body = res && typeof res === 'object' && 'data' in res ? (res as { data?: unknown }).data : res;
+          if (!(body instanceof Blob) || body.size === 0) throw new Error(t('备份文件为空'));
+          const disposition = String((res as { headers?: Record<string, unknown> })?.headers?.['content-disposition'] ?? '');
+          triggerBlobDownload(body, fileNameFrom(disposition) || `${entityName()}_${dateStamp()}.gz`);
+          Message.success(t('操作成功'));
+          return true;
+        }
+        const res = await cubeApi.client.get(url, { params: { act, ...(tenantParam(captured) ?? {}) } });
         if (!tenantScope.isCurrent(captured)) return false;
         Message.success(res.data?.message || t('操作成功'));
-        if (act !== 'Backup') await loadData();
+        if (act === 'Restore' || act === 'Clear') await loadData();
         return true;
       } catch (ex) {
         Message.error(ex instanceof Error ? ex.message : t('操作失败'));
@@ -2307,11 +2634,17 @@ watch([formVisible, detailVisible], ([form, detail]) => {
 /** 租户切换/离页时关闭旧弹窗、清空旧表单与选择，旧确认不得继续操作新租户 */
 function resetTransientUi() {
   closeConfirmModals();
+  formRequestSeq += 1;
+  formLoading.value = false;
   formVisible.value = false;
   formDirty.value = false;
   detailVisible.value = false;
   roleVisible.value = false;
   importVisible.value = false;
+  shareVisible.value = false;
+  shareResult.value = null;
+  shareError.value = '';
+  shareLoading.value = false;
   pendingAction.value = null;
   uploadSnapshot = null;
   Object.keys(detailData).forEach((key) => delete detailData[key]);
@@ -2320,18 +2653,19 @@ function resetTransientUi() {
 }
 
 watch(
-  [typePath, routeTenantId],
-  ([path, tenantId], previous) => {
+  [typePath, routeTenantId, shareToken],
+  ([path, tenantId, token], previous) => {
     const pathChanged = !previous || previous[0] !== path;
     const tenantChanged = !previous || previous[1] !== tenantId;
-    if (!pathChanged && !tenantChanged) return;
+    const shareChanged = !previous || previous[2] !== token;
+    if (!pathChanged && !tenantChanged && !shareChanged) return;
 
     // 路径变化本身也要作废旧页面在途请求；再按新路由推进租户代数（覆盖 A→B→A）
     if (pathChanged) tenantScope.invalidate();
     tenantScope.setTenant(tenantId);
     resetTransientUi();
 
-    if (pathChanged) {
+    if (pathChanged || shareChanged) {
       pagination.current = 1;
       Object.keys(searchForm).forEach((key) => delete searchForm[key]);
       state.listFields = [];
@@ -2443,6 +2777,11 @@ onBeforeUnmount(() => {
 
 .page-alert {
   margin-bottom: 12px;
+}
+.share-expire {
+  margin: 0 0 12px;
+  color: var(--color-text-2);
+  font-size: 13px;
 }
 
 .table-empty {

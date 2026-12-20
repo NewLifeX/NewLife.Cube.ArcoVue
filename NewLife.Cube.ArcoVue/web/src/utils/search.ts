@@ -18,6 +18,18 @@ export function isKeywordField(field: DataField): boolean {
   return field.kind === 'keyword' || name === 'q' || name === 'keyword';
 }
 
+/**
+ * 搜索参数名：优先后端 /meta 下发的 queryName（小驼峰），缺省回退字段 name。
+ *
+ * 特殊字段会用 queryName 规避保留参数或映射到专用筛选参数，例如租户过滤 filterTenantId。
+ *
+ * @param field 字段元数据
+ * @returns 查询参数名
+ */
+export function searchKeyOf(field: DataField): string {
+  return String(field.queryName || field.name || '').trim() || field.name;
+}
+
 /** 是否大基数关联字段（用户等），需远程模糊选择 */
 export function isUserField(field: DataField): boolean {
   return (field.itemType ?? '').trim().toLowerCase() === 'user';
@@ -56,17 +68,18 @@ export function buildSearchParams(
   };
 
   for (const field of fields) {
+    const key = searchKeyOf(field);
     if (isRangeField(field)) {
-      const start = form[field.name];
+      const start = form[key];
       const end = form[field.end];
-      if (!isEmptySearchValue(start)) params[field.name] = normalize(start);
+      if (!isEmptySearchValue(start)) params[key] = normalize(start);
       if (!isEmptySearchValue(end)) params[field.end] = normalize(end);
       rangeEnds.add(field.end);
       continue;
     }
-    const value = form[field.name];
+    const value = form[key];
     if (isEmptySearchValue(value)) continue;
-    params[field.name] = normalize(value);
+    params[key] = normalize(value);
   }
 
   // 区间结束值可能未出现在字段列表中（防御性剔除残留空值）
@@ -222,7 +235,12 @@ export function hasBusinessConditions(params: Record<string, unknown>): boolean 
 /** 查询条件摘要（确认框展示，如 `Name=张三; Status=启用`） */
 export function describeSearchParams(params: Record<string, unknown>, fields: DataField[] = []): string {
   const business = businessSearchParams(params);
-  const labels = new Map(fields.map((field) => [field.name.toLowerCase(), field.displayName || field.name]));
+  const labels = new Map<string, string>();
+  for (const field of fields) {
+    const label = field.displayName || field.name;
+    labels.set(field.name.toLowerCase(), label);
+    labels.set(searchKeyOf(field).toLowerCase(), label);
+  }
   return Object.entries(business)
     .map(([key, value]) => `${labels.get(key.toLowerCase()) ?? key}=${value === true ? t('是') : value === false ? t('否') : String(value)}`)
     .join('；');

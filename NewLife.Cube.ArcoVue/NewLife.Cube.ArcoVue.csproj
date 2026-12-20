@@ -41,7 +41,7 @@
     <RepositoryUrl>https://github.com/NewLifeX/NewLife.Cube.ArcoVue</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <PackageTags>新生命团队;X组件;NewLife;$(AssemblyName);Vue;ArcoDesign</PackageTags>
-    <PackageReleaseNotes>补齐第三代魔方前端能力：实体页支持列设置、树形表格、导入导出、图表与开发操作；登录支持验证码、MFA、多租户与待激活，新增注册、找回密码、账号激活与账号中心；新增个人资料与安全设置、菜单搜索、多标签页持久化、界面语言与深浅主题；统一字段控件并修复时长控件空值、映射字段提交与关键字搜索；新增 91 个 Vitest 单元用例与 98 个 Playwright E2E 用例；升级 NewLife.Cube 到 6.17.2026.1202、Microsoft.SourceLink.GitHub 到 11.0.100 最新正式版</PackageReleaseNotes>
+    <PackageReleaseNotes>对齐最新 Vue 皮肤细节：页签右键菜单与局部刷新、SSO/记住登录令牌自动续期、登录前租户识别/切换/品牌与默认语言、退出清理租户、匿名只读列表分享、高级菜单统一导入导出与备份下载、表单草稿与并发保护、queryName 搜索、改密策略、个人数据导出、服务器信息与数据库管理完善；41 个 Vitest 文件 310 个用例与 Playwright 真实后端 146 个用例（另 mock 103 条）通过；NewLife.Cube 升级到最新测试版 6.17.2026.1220-beta1609，@newlifex/cube 升级到最新测试版 0.3.0-beta.20261219164719</PackageReleaseNotes>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PublishRepositoryUrl>true</PublishRepositoryUrl>
     <EmbedUntrackedSources>true</EmbedUntrackedSources>

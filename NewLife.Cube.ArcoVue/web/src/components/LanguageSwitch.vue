@@ -22,7 +22,7 @@ import { applyLanguage, loadLanguage, saveLanguage } from '@/utils/language';
 const appStore = useAppStore();
 
 const language = computed(() => appStore.siteConfig?.language ?? null);
-const locked = computed(() => !!language.value?.locked);
+const locked = computed(() => !!language.value?.locked || language.value?.allowSwitch === false);
 
 /** 站点未下发语言列表时给出与共享包一致的 11 语兜底 */
 const FALLBACK_LANGUAGES: Array<{ name: string; nativeName?: string; englishName?: string }> = [

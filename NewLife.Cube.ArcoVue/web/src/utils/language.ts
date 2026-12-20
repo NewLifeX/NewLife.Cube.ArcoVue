@@ -8,6 +8,8 @@ const STORAGE_KEY = 'cube.arco.lang';
 
 /** 从右到左书写的语言 */
 const RTL_LANGUAGES = ['ar', 'he', 'fa', 'ur', 'yi'];
+/** 当前站点的默认语言，仅在没有显式用户偏好时生效 */
+let siteDefaultLanguage = '';
 
 function storage(): Storage | null {
   try {
@@ -38,6 +40,29 @@ export function saveLanguage(language: string): void {
   } catch {
     /* ignore */
   }
+}
+
+/**
+ * 应用站点下发的默认语言。
+ *
+ * 显式保存的语言偏好优先；未选择时使用站点/租户默认语言并同步 html lang/dir。
+ *
+ * @param language 站点或租户默认语言
+ */
+export function applySiteDefaultLanguage(language?: string): void {
+  siteDefaultLanguage = (language ?? '').trim();
+  const saved = loadLanguage();
+  if (saved) {
+    applyLanguage(saved);
+    return;
+  }
+  const fallback = siteDefaultLanguage || (typeof navigator !== 'undefined' ? navigator.language : '');
+  applyLanguage(fallback || undefined);
+}
+
+/** 读取当前站点默认语言 */
+export function getSiteDefaultLanguage(): string {
+  return siteDefaultLanguage;
 }
 
 /** 附加到 API 请求的语言头；未选择时返回空对象（交给浏览器 Accept-Language） */

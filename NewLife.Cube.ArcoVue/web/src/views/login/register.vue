@@ -86,6 +86,7 @@ import { Message } from '@arco-design/web-vue';
 import type { AuthCategory, LoginConfig, SiteConfig } from '@newlifex/cube';
 import cubeApi from '@/api';
 import { validatePassword, validatePasswordConfirm } from '@/utils/password';
+import { persistLoginGrant } from '@/utils/tokenRefresh';
 import { saveTenant } from '@/utils/tenant';
 import { t } from '@/utils/i18n';
 
@@ -288,6 +289,7 @@ async function onSubmit() {
     }
     if (data.accessToken) {
       cubeApi.tokenManager.setToken(data.accessToken, data.expireIn);
+      persistLoginGrant(data, { remember: false });
       Message.success(t('注册成功，已自动登录'));
       await router.push('/home');
       return;

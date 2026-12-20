@@ -137,4 +137,26 @@ describe('租户专用接口', () => {
     }
     expect(mocks.request).toHaveBeenLastCalledWith({ url: '/Auth/Tenants', method: 'get' });
   });
+
+  it('退出前清租户选择：POST tenantId=0、清旧编码且不触发整页刷新，完成后释放锁', async () => {
+    const { resetTenantSelection, tenantSwitching } = await loadApi();
+    mocks.request.mockResolvedValueOnce({ code: 0, data: true });
+
+    await resetTenantSelection();
+    expect(mocks.request).toHaveBeenCalledWith({ url: '/Auth/SwitchTenant', method: 'post', params: { tenantId: 0 } });
+    expect(store.has(TENANT_KEY)).toBe(false);
+    expect(mocks.clearPageMetaCache).toHaveBeenCalledTimes(1);
+    expect(reload).not.toHaveBeenCalled();
+    expect(tenantSwitching.value).toBeNull();
+  });
+
+  it('退出前清租户失败时释放锁且保留本地编码', async () => {
+    const { resetTenantSelection, tenantSwitching } = await loadApi();
+    mocks.request.mockResolvedValueOnce({ code: 1, data: false, message: 'nope' });
+
+    await expect(resetTenantSelection()).rejects.toBeDefined();
+    expect(store.get(TENANT_KEY)).toBe('OLD');
+    expect(reload).not.toHaveBeenCalled();
+    expect(tenantSwitching.value).toBeNull();
+  });
 });

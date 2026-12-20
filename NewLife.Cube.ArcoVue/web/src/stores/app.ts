@@ -13,6 +13,7 @@ import {
   type LayoutMode,
   type ThemeMode,
 } from '@/utils/theme';
+import { applySiteDefaultLanguage } from '@/utils/language';
 
 export const useAppStore = defineStore('app', {
   state: () => ({
@@ -55,8 +56,10 @@ export const useAppStore = defineStore('app', {
     },
     async fetchSiteConfig() {
       const res = await cubeApi.site.getSite();
-      if (res.data) this.siteConfig = res.data;
+      if (res.data) {
+        this.siteConfig = res.data;
+        applySiteDefaultLanguage(res.data.language?.default || res.data.language?.current);
+      }
     },
   },
 });
-

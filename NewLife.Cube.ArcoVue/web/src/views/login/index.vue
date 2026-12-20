@@ -49,6 +49,24 @@
         <p v-if="siteConfig?.loginTip" class="login-tip">{{ siteConfig.loginTip }}</p>
       </div>
 
+      <!-- 登录前租户上下文：租户名与表单上下排布，切换只重拉登录配置与站点品牌 -->
+      <div v-if="showTenantContext" class="tenant-context" data-testid="login-tenant-context">
+        <span class="tenant-context-text">
+          {{ currentTenantName ? t('tenant.signingIn', currentTenantName) : t('layout.tenant') }}
+        </span>
+        <a-select
+          v-if="showTenantSwitch"
+          :model-value="currentTenantId ?? undefined"
+          class="tenant-context-switch"
+          :loading="tenantSwitching"
+          :disabled="tenantSwitching"
+          data-testid="login-tenant-switch"
+          @change="handleTenantSwitch"
+        >
+          <a-option v-for="item in tenantOptions" :key="item.id" :value="item.id" :label="item.name || item.code || `#${item.id}`" />
+        </a-select>
+      </div>
+      <a-alert v-if="configError" type="error" class="login-alert" :title="configError" />
       <a-alert v-if="unboundMessage" type="warning" class="login-alert" :title="unboundMessage">
         <template #action>
           <a-link @click="goRegister">{{ t('去注册并绑定') }}</a-link>
@@ -82,9 +100,7 @@
                 </div>
               </div>
             </a-form-item>
-            <!-- 多租户：明确告知正在登录哪个租户（后端已用 EnableTenant && LoginShowTenant 合成该开关） -->
-            <a-alert v-if="tenantTip" type="info" class="tenant-tip">{{ tenantTip }}</a-alert>
-            <a-form-item v-if="enableTenant" :label="t('租户编码')">
+            <a-form-item v-if="enableTenant && !showTenantSwitch" :label="t('租户编码')">
               <a-input v-model="tenantCode" :placeholder="t('请输入租户编码')" allow-clear />
             </a-form-item>
             <a-form-item>
@@ -215,14 +231,15 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { Message } from '@arco-design/web-vue';
 import { IconLanguage, IconMoon, IconRobot, IconSafe, IconSun, IconUserGroup } from '@arco-design/web-vue/es/icon';
-import { extractTokenFromHash, type LoginConfig, type LoginResult, type OAuthProvider, type SiteConfig } from '@newlifex/cube';
+import type { LoginConfig, LoginResult, OAuthProvider, SiteConfig } from '@newlifex/cube';
 import cubeApi from '@/api';
 import LanguageSwitch from '@/components/LanguageSwitch.vue';
 import { useAppStore } from '@/stores/app';
 import { t } from '@/utils/i18n';
-import type { LoginTenantFields } from '@/utils/tenantDenied';
+import { applySiteDefaultLanguage } from '@/utils/language';
 import { saveTenant } from '@/utils/tenant';
 import { resolveLoginRedirect } from '@/utils/redirect';
+import { applyAuthFragment, parseAuthFragment, persistLoginGrant } from '@/utils/tokenRefresh';
 
 const route = useRoute();
 const router = useRouter();
@@ -247,6 +264,9 @@ const pendingChannel = ref('mail');
 const remember = ref(false);
 const tenantCode = ref('');
 const unboundMessage = ref('');
+const configError = ref('');
+const selectedTenantId = ref<number | null>(null);
+const tenantSwitching = ref(false);
 
 /** 限流（429）倒计时：按钮禁用并按秒提示 */
 const rateLimitedUntil = ref(0);
@@ -293,20 +313,105 @@ const mailEnabled = computed(() => loginConfig.value?.login?.mail === true);
 const registerEnabled = computed(() => loginConfig.value?.register?.enabled === true);
 const forgotEnabled = computed(() => smsEnabled.value || mailEnabled.value);
 const enableTenant = computed(() => loginConfig.value?.enableTenant === true);
-// 已开启「登录页显示租户」且解析到租户时提示，避免用户进到默认租户而毫不知情
-const tenantTip = computed(() => {
-  // 共享包类型尚未含租户字段，按后端契约断言（见 utils/tenantDenied）
-  const cfg = loginConfig.value as (typeof loginConfig.value & LoginTenantFields) | null;
-  if (!cfg?.loginShowTenant || !cfg.tenantName) return '';
-  return t('tenant.signingIn', cfg.tenantName);
+/** 登录链接可通过 ?tenant={id|code|name} 指定租户，未指定时由当前请求上下文解析 */
+const tenant = computed<string | undefined>(() => {
+  const value = route.query.tenant;
+  const text = Array.isArray(value) ? value[0] : value;
+  return text || undefined;
 });
+const tenantOptions = computed(() => loginConfig.value?.tenants ?? []);
+const currentTenantName = computed(() => {
+  const cfg = loginConfig.value;
+  if (cfg?.tenantName) return cfg.tenantName;
+  const hit = tenantOptions.value.find((item) => item.id === currentTenantId.value);
+  return hit?.name || hit?.code || '';
+});
+const currentTenantId = computed<number | null>(() => {
+  if (selectedTenantId.value != null) return selectedTenantId.value;
+  const code = loginConfig.value?.code;
+  if (!code) return null;
+  return tenantOptions.value.find((item) => item.code === code)?.id ?? null;
+});
+const showTenantSwitch = computed(
+  () => loginConfig.value?.loginTenantSwitch === true && tenantOptions.value.length > 0,
+);
+const showTenantContext = computed(
+  () => showTenantSwitch.value || (loginConfig.value?.loginShowTenant === true && !!currentTenantName.value),
+);
 const localLoginEnabled = computed(() => passwordEnabled.value || smsEnabled.value || mailEnabled.value);
+
+function syncActiveTab() {
+  const ability = loginConfig.value?.login ?? {};
+  const available: string[] = [];
+  if (ability.password !== false) available.push('password');
+  if (ability.sms === true) available.push('sms');
+  if (ability.mail === true) available.push('email');
+  if (!available.includes(activeTab.value)) activeTab.value = available[0] ?? 'password';
+}
+
+async function loadLoginContext(tenantKey?: string): Promise<boolean> {
+  configError.value = '';
+  try {
+    const [configRes, siteRes] = await Promise.all([
+      cubeApi.user.getLoginConfig(tenantKey),
+      cubeApi.site.getSite(tenantKey).catch(() => null),
+    ]);
+    if (!configRes?.data) throw new Error(configRes?.message || t('登录配置加载失败'));
+
+    const cfg = configRes.data;
+    loginConfig.value = cfg;
+    oauthProviders.value = cfg.oauth ?? [];
+    tenantCode.value = cfg.code ?? '';
+    const hit = (cfg.tenants ?? []).find(
+      (item) =>
+        (!!cfg.code && item.code === cfg.code) ||
+        (!!tenantKey && (item.code === tenantKey || item.name === tenantKey || String(item.id) === tenantKey)),
+    );
+    selectedTenantId.value = hit?.id ?? null;
+    if (siteRes?.data) {
+      siteConfig.value = siteRes.data;
+      appStore.siteConfig = siteRes.data;
+      applySiteDefaultLanguage(siteRes.data.language?.default || siteRes.data.language?.current);
+    }
+
+    syncActiveTab();
+    showCaptcha.value = cfg.login?.captcha === true || cfg.login?.sendCode === true;
+    if (showCaptcha.value) await loadCaptcha();
+
+    // 单点登录：禁用本地登录且仅有一个第三方提供商时直接跳转（与 MVC 行为一致）
+    const ability = cfg.login ?? {};
+    const localDisabled = ability.password === false && ability.sms !== true && ability.mail !== true;
+    if (localDisabled && oauthProviders.value.length === 1) oauthLogin(oauthProviders.value[0].name);
+    return true;
+  } catch (ex) {
+    configError.value = ex instanceof Error ? ex.message : t('登录配置加载失败');
+    return false;
+  }
+}
+
+/** 登录页切换租户：只重拉登录配置与站点品牌，不切换登录态，不刷新整页 */
+async function handleTenantSwitch(value: unknown) {
+  if (tenantSwitching.value) return;
+  const id = Number(value);
+  if (!Number.isFinite(id) || id <= 0) return;
+  const target = tenantOptions.value.find((item) => item.id === id);
+  if (!target) return;
+
+  const key = target.code || String(id);
+  tenantSwitching.value = true;
+  try {
+    if (!(await loadLoginContext(key))) return;
+    await router.replace({ path: route.path, query: { ...route.query, tenant: key } });
+  } finally {
+    tenantSwitching.value = false;
+  }
+}
 
 onMounted(async () => {
   // SSO/OAuth 回跳：令牌放在 URL 锚点（#token=…），立即写 TokenManager 并清掉锚点
-  const hashToken = extractTokenFromHash(window.location.hash);
-  if (hashToken) {
-    cubeApi.tokenManager.setToken(hashToken);
+  const authFragment = parseAuthFragment(window.location.hash);
+  if (authFragment) {
+    applyAuthFragment(authFragment, (token) => cubeApi.tokenManager.setToken(token));
     const url = new URL(window.location.href);
     url.hash = '';
     window.history.replaceState({}, document.title, url.toString());
@@ -324,38 +429,7 @@ onMounted(async () => {
     unboundMessage.value = t('sso.unbound');
   }
 
-  try {
-    const [configRes, siteRes] = await Promise.all([
-      cubeApi.user.getLoginConfig(),
-      cubeApi.site.getSite().catch(() => null),
-    ]);
-    loginConfig.value = configRes.data;
-    siteConfig.value = siteRes?.data ?? null;
-    if (siteRes?.data) appStore.siteConfig = siteRes.data;
-    oauthProviders.value = configRes.data?.oauth ?? [];
-    tenantCode.value = configRes.data?.code ?? '';
-
-    if (configRes.data?.login?.password === false) {
-      if (configRes.data.login.sms) activeTab.value = 'sms';
-      else if (configRes.data.login.mail) activeTab.value = 'email';
-    }
-    if (configRes.data?.login?.captcha) {
-      showCaptcha.value = true;
-      await loadCaptcha();
-    }
-    // 发送验证码需要图形验证码（防短信轰炸）：与登录验证码共用一个展示位
-    if (configRes.data?.login?.sendCode && !showCaptcha.value) {
-      showCaptcha.value = true;
-      await loadCaptcha();
-    }
-
-    // 单点登录：禁用本地登录且仅有一个第三方提供商时直接跳转（与 MVC 行为一致）
-    const ability = configRes.data?.login ?? {};
-    const localDisabled = ability.password === false && ability.sms !== true && ability.mail !== true;
-    if (localDisabled && oauthProviders.value.length === 1) oauthLogin(oauthProviders.value[0].name);
-  } catch {
-    /* 配置加载失败不阻塞登录 */
-  }
+  await loadLoginContext(tenant.value);
 });
 
 async function loadCaptcha() {
@@ -477,7 +551,10 @@ async function handlePasswordLogin() {
       remember: remember.value,
     });
     if (res.data?.accessToken) cubeApi.tokenManager.setToken(res.data.accessToken, res.data.expireIn);
-    if (handleLoginResult(res)) await finishLogin();
+    if (handleLoginResult(res)) {
+      persistLoginGrant(res.data ?? {}, { remember: remember.value, userName: form.username });
+      await finishLogin();
+    }
   } catch (ex) {
     handleLoginError(ex);
   } finally {
@@ -504,11 +581,15 @@ async function handleCodeLogin(category: 'mobile' | 'mail') {
       username: data.username,
       password: data.code,
       category,
+      remember: remember.value,
       captchaId: showCaptcha.value ? captchaId.value || undefined : undefined,
       captchaCode: showCaptcha.value ? captchaCode.value || undefined : undefined,
     });
     if (res.data?.accessToken) cubeApi.tokenManager.setToken(res.data.accessToken, res.data.expireIn);
-    if (handleLoginResult(res)) await finishLogin();
+    if (handleLoginResult(res)) {
+      persistLoginGrant(res.data ?? {}, { remember: remember.value, userName: data.username });
+      await finishLogin();
+    }
   } catch (ex) {
     handleLoginError(ex);
   } finally {
@@ -527,6 +608,7 @@ async function submitMfa(): Promise<boolean> {
     const res = await cubeApi.user.mfaVerify({ mfaToken: mfaToken.value, code: mfaCode.value });
     if (res.data?.accessToken) {
       cubeApi.tokenManager.setToken(res.data.accessToken, res.data.expireIn);
+      persistLoginGrant(res.data, { remember: remember.value, userName: form.username });
       await finishLogin();
       return true;
     }
@@ -779,6 +861,37 @@ onBeforeUnmount(() => {
 }
 .login-alert {
   margin-bottom: 12px;
+}
+.tenant-context {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding: 8px 10px;
+  border: 1px solid rgb(var(--primary-2));
+  border-radius: 6px;
+  background: rgb(var(--primary-1));
+  color: var(--color-text-1);
+  font-size: 13px;
+}
+.tenant-context-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.tenant-context-switch {
+  flex: 0 1 220px;
+  min-width: 140px;
+}
+@media (max-width: 480px) {
+  .tenant-context {
+    align-items: stretch;
+  }
+  .tenant-context-switch {
+    flex-basis: 100%;
+    width: 100%;
+  }
 }
 .captcha-row {
   display: flex;

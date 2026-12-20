@@ -79,3 +79,24 @@ export async function switchTenantAndReload(tenantId: number): Promise<void> {
   }
   window.location.reload();
 }
+
+/**
+ * 退出登录前清除服务端租户选择，下次登录不沿用上一个可切换用户的租户。
+ *
+ * 租户 Cookie 是 HttpOnly，前端无法直接删除；切到编号 0 让服务端覆盖它，
+ * 并清理本地 X-Tenant 编码。成功不刷新页面，由退出流程继续清理本地登录态。
+ * 失败时释放切换锁并抛出，由调用方决定是否忽略。
+ */
+export async function resetTenantSelection(): Promise<void> {
+  if (tenantSwitching.value !== null) throw new TenantSwitchBusyError();
+  const config = buildSwitchTenantRequest(0);
+  tenantSwitching.value = 0;
+  try {
+    const res = await switchRequest<boolean>({ url: '/Auth/SwitchTenant', method: 'post', ...config });
+    ensureSwitchSucceeded(res);
+    saveTenant('');
+    clearPageMetaCache();
+  } finally {
+    tenantSwitching.value = null;
+  }
+}

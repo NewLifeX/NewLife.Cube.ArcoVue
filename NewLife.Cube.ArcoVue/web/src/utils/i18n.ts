@@ -7,7 +7,8 @@
  * 词表目前提供简体中文与英文两套；其它语言回退英文，再回退中文，最后回退词条键。
  * 未选择语言时使用浏览器语言。
  */
-import { loadLanguage } from '@/utils/language';
+import { getSiteDefaultLanguage, loadLanguage } from '@/utils/language';
+import { translateSource, tryNormalizeLanguage } from '@newlifex/cube/i18n';
 
 /** 语言代码归一化：zh-Hans → zh-CN，en → en-US */
 export function normalizeLangCode(language?: string): string {
@@ -34,6 +35,8 @@ export function normalizeLangCode(language?: string): string {
 export function currentLang(): string {
   const saved = loadLanguage();
   if (saved) return normalizeLangCode(saved);
+  const siteDefault = getSiteDefaultLanguage();
+  if (siteDefault) return normalizeLangCode(siteDefault);
   try {
     return normalizeLangCode(typeof navigator !== 'undefined' ? navigator.language : 'zh-CN') || 'zh-CN';
   } catch {
@@ -71,6 +74,8 @@ const zhCN: Dict = {
   'common.copy': '复制',
   'common.copied': '已复制',
   'common.unknown': '未知',
+  'common.loadFailed': '加载失败',
+  'common.operationFailed': '操作失败',
   'layout.home': '首页',
   'layout.workbench': '工作台',
   'layout.profile': '个人资料',
@@ -105,6 +110,32 @@ const zhCN: Dict = {
   'tenant.loadFailed': '租户信息加载失败',
   'tenant.switchFailed': '切换租户失败',
   'tenant.noSwitchable': '没有可切换的租户',
+  '登录配置加载失败': '登录配置加载失败，请稍后重试',
+  '请输入原密码': '请输入原密码',
+  '当前登录方式无需原密码': '当前登录方式无需原密码',
+  'profile.exportData': '导出个人数据',
+  'profile.exportSuccess': '个人数据已导出',
+  'profile.exportFailed': '导出个人数据失败',
+  '只读分享': '只读分享',
+  '分享当前查询': '分享当前查询',
+  '链接有效期至：{0}': '链接有效期至：{0}',
+  '复制链接': '复制链接',
+  '撤销分享': '撤销分享',
+  '分享链接不可用': '分享链接不可用',
+  'list.share.failed': '生成分享链接失败',
+  'list.share.empty': '分享链接为空',
+  'list.share.copied': '分享链接已复制',
+  'list.share.copyFailed': '复制失败，请手动复制链接',
+  'list.share.revoked': '分享链接已撤销',
+  'list.share.revokeFailed': '撤销分享链接失败',
+  '分享链接无效或已过期': '分享链接无效或已过期',
+  '分享链接不可用：{0}': '分享链接不可用：{0}',
+  '备份文件为空': '备份文件为空',
+  '更多操作': '更多操作',
+  '开发操作': '开发操作',
+  '租户平台管理仅在系统管理后台开放，请先切换到系统管理后台。': '租户平台管理仅在系统管理后台开放，请先切换到系统管理后台。',
+  '复制页面预设骨架': '复制页面预设骨架',
+  '页面预设骨架已复制': '页面预设骨架已复制',
   'layout.theme': '主题',
   'layout.theme.light': '浅色',
   'layout.theme.dark': '深色',
@@ -122,6 +153,8 @@ const zhCN: Dict = {
   'layout.search.empty': '未找到匹配菜单',
   'layout.search.quick': '快捷入口',
   'layout.search.updown': '↑↓ 选择，Enter 打开',
+  'layout.tabs.close': '关闭当前',
+  'layout.tabs.refreshCurrent': '刷新当前',
   'layout.tabs.closeOthers': '关闭其它',
   'layout.tabs.closeAll': '关闭全部',
   'layout.role': '角色',
@@ -289,6 +322,21 @@ const zhCN: Dict = {
   'tenantMember.needTenant': '缺少租户编号，请从租户列表的「成员管理」入口进入。',
   'tenantMember.addSuccess': '成员已加入',
   'tenantMember.removeConfirm': '确认将「{0}」移出该租户？',
+  'tenantMember.back': '返回租户列表',
+  'tenantMember.standardList': '标准列表',
+  'tenantMember.user': '用户',
+  'tenantMember.roles': '角色',
+  'tenantMember.status': '状态',
+  'tenantMember.joined': '加入时间',
+  'tenantMember.actions': '操作',
+  'tenantMember.empty': '暂无成员',
+  'tenantMember.enable': '启用',
+  'tenantMember.disable': '停用',
+  'tenantMember.add': '加入成员',
+  'tenantMember.remove': '移除成员',
+  'tenantMember.needUser': '请选择要加入的用户',
+  'tenantMember.admin': '管理员',
+  'tenantMember.self': '本人',
   // ── 用户导航 UserNav（2026-12-20）──
   'userNav.aria': '用户导航',
   'userNav.aria.admin': '用户导航（目标用户 #{0}）',
@@ -342,6 +390,8 @@ const enUS: Dict = {
   'common.copy': 'Copy',
   'common.copied': 'Copied',
   'common.unknown': 'Unknown',
+  'common.loadFailed': 'Load failed',
+  'common.operationFailed': 'Operation failed',
   'layout.home': 'Home',
   'layout.workbench': 'Workbench',
   'layout.profile': 'Profile',
@@ -376,6 +426,33 @@ const enUS: Dict = {
   'tenant.loadFailed': 'Failed to load tenant information',
   'tenant.switchFailed': 'Failed to switch tenant',
   'tenant.noSwitchable': 'No tenant available to switch',
+  '登录配置加载失败': 'Failed to load sign-in configuration. Please try again later.',
+  '请输入原密码': 'Enter your current password',
+  '当前登录方式无需原密码': 'The current sign-in method does not require the current password',
+  'profile.exportData': 'Export personal data',
+  'profile.exportSuccess': 'Personal data exported',
+  'profile.exportFailed': 'Failed to export personal data',
+  '只读分享': 'Read-only share',
+  '分享当前查询': 'Share current query',
+  '链接有效期至：{0}': 'Link expires at: {0}',
+  '复制链接': 'Copy link',
+  '撤销分享': 'Revoke share',
+  '分享链接不可用': 'Share link is unavailable',
+  'list.share.failed': 'Failed to create share link',
+  'list.share.empty': 'The share link is empty',
+  'list.share.copied': 'Share link copied',
+  'list.share.copyFailed': 'Copy failed, please copy the link manually',
+  'list.share.revoked': 'Share link revoked',
+  'list.share.revokeFailed': 'Failed to revoke share link',
+  '分享链接无效或已过期': 'The share link is invalid or expired',
+  '分享链接不可用：{0}': 'Share link unavailable: {0}',
+  '备份文件为空': 'The backup file is empty',
+  '更多操作': 'More actions',
+  '开发操作': 'Developer actions',
+  '租户平台管理仅在系统管理后台开放，请先切换到系统管理后台。':
+    'Tenant platform management is available only in the system admin console. Switch to the admin console first.',
+  '复制页面预设骨架': 'Copy page preset skeleton',
+  '页面预设骨架已复制': 'Page preset skeleton copied',
   'layout.theme': 'Theme',
   'layout.theme.light': 'Light',
   'layout.theme.dark': 'Dark',
@@ -393,6 +470,8 @@ const enUS: Dict = {
   'layout.search.empty': 'No menu matched',
   'layout.search.quick': 'Quick access',
   'layout.search.updown': '↑↓ to select, Enter to open',
+  'layout.tabs.close': 'Close current',
+  'layout.tabs.refreshCurrent': 'Refresh current',
   'layout.tabs.closeOthers': 'Close others',
   'layout.tabs.closeAll': 'Close all',
   'layout.role': 'Role',
@@ -560,6 +639,21 @@ const enUS: Dict = {
   'tenantMember.needTenant': 'Tenant ID is missing. Open this page from the "Members" link on the tenant list.',
   'tenantMember.addSuccess': 'Member added',
   'tenantMember.removeConfirm': 'Remove "{0}" from this tenant?',
+  'tenantMember.back': 'Back to tenants',
+  'tenantMember.standardList': 'Standard list',
+  'tenantMember.user': 'User',
+  'tenantMember.roles': 'Roles',
+  'tenantMember.status': 'Status',
+  'tenantMember.joined': 'Joined at',
+  'tenantMember.actions': 'Actions',
+  'tenantMember.empty': 'No members',
+  'tenantMember.enable': 'Enable',
+  'tenantMember.disable': 'Disable',
+  'tenantMember.add': 'Add member',
+  'tenantMember.remove': 'Remove member',
+  'tenantMember.needUser': 'Select a user to add',
+  'tenantMember.admin': 'Administrator',
+  'tenantMember.self': 'Me',
   // ── UserNav (2026-12-20) ──
   'userNav.aria': 'User navigation',
   'userNav.aria.admin': 'User navigation (target user #{0})',
@@ -1114,13 +1208,44 @@ const skinEn: Dict = {
 export function t(key: string, ...args: Array<string | number>): string {
   const lang = currentLang();
   let text: string;
-  if (lang.startsWith('zh')) text = dictionaries[lang]?.[key] ?? zhCN[key] ?? key;
-  else text = dictionaries[lang]?.[key] ?? skinEn[key] ?? enUS[key] ?? zhCN[key] ?? key;
+  if (lang === 'zh-CN') text = dictionaries[lang]?.[key] ?? zhCN[key] ?? key;
+  else if (lang === 'zh-TW') text = sharedTranslation(lang, key) || zhCN[key] || key;
+  else if (lang === 'en-US') text = enUS[key] ?? skinEn[key] ?? zhCN[key] ?? key;
+  else text = sharedTranslation(lang, key) || skinEn[key] || enUS[key] || zhCN[key] || key;
   if (!args.length) return text;
   return text.replace(/\{(\d+)\}/g, (match, index: string) => {
     const value = args[Number(index)];
     return value === undefined ? match : String(value);
   });
+}
+
+const sharedTranslations = new Map<string, string>();
+
+/**
+ * 共享包 11 语词表命中：以中文源文或共享语义键查询，未命中返回空串。
+ *
+ * 结果按语言与键缓存；皮肤自有词表仍优先于共享词表。
+ *
+ * @param language 归一化后的语言代码
+ * @param key 语义键或中文源文
+ * @returns 译文或空串
+ */
+function sharedTranslation(language: string, key: string): string {
+  const cacheKey = `${language}\u0001${key}`;
+  const cached = sharedTranslations.get(cacheKey);
+  if (cached !== undefined) return cached;
+  let result = '';
+  try {
+    const locale = tryNormalizeLanguage(language);
+    if (locale && locale !== 'zh-CN' && locale !== 'en-US') {
+      const translated = translateSource(locale, key, '');
+      if (translated && translated !== key) result = translated;
+    }
+  } catch {
+    result = '';
+  }
+  sharedTranslations.set(cacheKey, result);
+  return result;
 }
 
 /** 是否已有对应语言的词表（用于提示"回退英文"） */

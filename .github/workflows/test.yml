@@ -107,7 +107,7 @@ jobs:
     - name: Start UserCenter (fresh SQLite)
       run: |
         cd Bin/UserCenter
-        ASPNETCORE_URLS=http://localhost:7116 ASPNETCORE_ENVIRONMENT=Development nohup dotnet UserCenter.dll > user-center.log 2>&1 &
+        ASPNETCORE_URLS=http://localhost:7116 ASPNETCORE_ENVIRONMENT=Development DefaultLanguage=zh-CN nohup dotnet UserCenter.dll > user-center.log 2>&1 &
         for i in $(seq 1 60); do
           if curl -sf -X POST http://localhost:7116/Auth/Login -H 'Content-Type: application/json' -d '{"username":"admin","password":"admin"}' > /tmp/login.json; then
             echo "UserCenter is up"

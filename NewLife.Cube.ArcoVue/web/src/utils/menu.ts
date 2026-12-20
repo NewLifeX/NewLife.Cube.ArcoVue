@@ -36,7 +36,8 @@ export function normalizeMenuUrl(url?: string | null): string {
   const text = (url ?? '').trim();
   if (!text) return '';
   if (/^(https?:)?\/\//i.test(text) || /^(mailto|tel):/i.test(text)) return text;
-  const withoutHome = text.replace(/^~+/, '');
+  // 兼容历史菜单里同时出现 `~/` 与 `/~/` 两种根路径前缀
+  const withoutHome = text.startsWith('/~/') ? text.slice(3) : text.replace(/^~+/, '');
   return withoutHome.startsWith('/') ? withoutHome : `/${withoutHome}`;
 }
 
@@ -58,6 +59,25 @@ export function filterVisibleMenus(menus: MenuItem[]): MenuItem[] {
     const visible = (item as MenuNode).visible !== false;
     // 目录节点本身不可见但有可见子节点时仍然保留，否则子菜单会丢失入口
     if (!visible && !children.length) continue;
+    result.push({ ...item, children: children as MenuItem[] });
+  }
+  return result;
+}
+
+/**
+ * 租户模式下隐藏租户平台管理入口（/Admin/Tenant）；系统管理后台保持原样。
+ *
+ * @param menus 已过滤的菜单树
+ * @param tenantMode 是否处于普通租户上下文
+ * @returns 过滤后的菜单树
+ */
+export function filterTenantPlatformMenus(menus: MenuItem[], tenantMode: boolean): MenuItem[] {
+  if (!tenantMode) return menus;
+  const result: MenuItem[] = [];
+  for (const item of menus ?? []) {
+    if (normalizeMenuUrl(item.url).toLowerCase() === '/admin/tenant') continue;
+    const children = filterTenantPlatformMenus((item.children ?? []) as MenuItem[], true);
+    if ((item.children?.length ?? 0) > 0 && children.length === 0 && !item.url) continue;
     result.push({ ...item, children: children as MenuItem[] });
   }
   return result;

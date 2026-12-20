@@ -2,6 +2,7 @@ import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
 import DefaultLayout from '@/layouts/default.vue';
 import cubeApi from '@/api';
 import { buildLoginLocation, isAuthPath } from '@/utils/redirect';
+import { readShareToken } from '@/utils/share';
 import { t } from '@/utils/i18n';
 
 /** 无需登录即可访问的页面 */
@@ -100,14 +101,14 @@ const routes: RouteRecordRaw[] = [
         path: 'admin/tenant-members',
         name: 'TenantMembers',
         component: () => import('@/views/admin/tenant-members.vue'),
-        meta: { title: t('tenantMember.title', '') },
+        meta: { title: t('tenantMember.manage') },
       },
       {
         // 也接受后端菜单可能使用的 /Admin/TenantUser/Manage 路径
         path: 'Admin/TenantUser/Manage',
         name: 'TenantMembersLegacy',
         component: () => import('@/views/admin/tenant-members.vue'),
-        meta: { title: t('tenantMember.title', '') },
+        meta: { title: t('tenantMember.manage') },
       },
       {
         path: 'admin/files',
@@ -165,6 +166,13 @@ const routes: RouteRecordRaw[] = [
         meta: { title: t('系统工具') },
       },
       {
+        // 后端菜单/服务器信息页地址：系统概览、变量、会话、缓存与进程程序集
+        path: 'Admin/Index/Main',
+        name: 'ServerInfo',
+        component: () => import('@/views/admin/tools.vue'),
+        meta: { title: t('服务器信息') },
+      },
+      {
         // 系统管理员查看指定用户：地址 /Admin/User/Detail?Id={id}（兼容 /Detail/{id}）
         path: 'Admin/User/Detail/:id?',
         name: 'UserDetail',
@@ -193,6 +201,12 @@ const router = createRouter({
 });
 
 router.beforeEach((to) => {
+  // 兼容历史书签/快捷入口中的 /~/Admin/... 根路径前缀
+  if (to.path.startsWith('/~/')) {
+    return { path: to.path.slice(3), query: to.query, hash: to.hash, replace: true };
+  }
+  // 列表分享链接允许匿名打开；页面内请求只携带 X-Share，不读取登录态或用户菜单
+  if (to.name === 'DynamicPage' && !!readShareToken(to.query as Record<string, unknown>)) return true;
   if (isAuthPath(to.path) || PUBLIC_PATHS.includes(to.path)) return true;
   if (!cubeApi.tokenManager.getToken()) return buildLoginLocation(to.fullPath);
   return true;

@@ -3,6 +3,7 @@ import type { MenuItem } from '@newlifex/cube';
 import {
   breadcrumbOf,
   filterMenus,
+  filterTenantPlatformMenus,
   filterVisibleMenus,
   findMenuChain,
   findPageMenu,
@@ -51,6 +52,8 @@ const menus = [
 describe('菜单渲染与搜索', () => {
   it('归一化菜单地址：去掉 ~ 前缀并补前导斜杠', () => {
     expect(normalizeMenuUrl('~/Admin/User')).toBe('/Admin/User');
+    expect(normalizeMenuUrl('/~/Admin/User')).toBe('/Admin/User');
+    expect(normalizeMenuUrl('/~/Admin/User?Id=1#top')).toBe('/Admin/User?Id=1#top');
     expect(normalizeMenuUrl('Admin/User')).toBe('/Admin/User');
     expect(normalizeMenuUrl('https://example.com/a')).toBe('https://example.com/a');
     expect(normalizeMenuUrl('')).toBe('');
@@ -177,5 +180,17 @@ describe('菜单搜索 searchable 规则', () => {
     expect(quickLinks(list, 'Off')).toEqual([]);
     // 隐藏菜单仍在菜单树中，页头匹配不受搜索开关影响
     expect(findPageMenu(list, '/Admin/Off')?.id).toBe(1);
+  });
+
+  it('租户模式隐藏 /Admin/Tenant 平台入口并移除空目录，系统管理后台保持原样', () => {
+    const platform = node(1, '租户管理', '/Admin/Tenant');
+    const adminGroup = node(2, '系统管理', '', { children: [platform, node(3, '用户', '/Admin/User')] });
+    const onlyPlatformGroup = node(4, '空分组', '', { children: [platform] });
+    const tree = [adminGroup, onlyPlatformGroup, node(5, '首页', '/Admin/Index')];
+
+    const filtered = filterTenantPlatformMenus(tree, true);
+    expect(filtered.map((item) => item.id)).toEqual([2, 5]);
+    expect((filtered[0].children ?? []).map((item) => item.id)).toEqual([3]);
+    expect(filterTenantPlatformMenus(tree, false)).toBe(tree);
   });
 });

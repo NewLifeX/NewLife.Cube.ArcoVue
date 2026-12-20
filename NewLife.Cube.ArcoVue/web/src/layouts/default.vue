@@ -1,5 +1,24 @@
 <template>
-  <a-layout class="layout" :class="['layout-' + appStore.layoutMode]" style="min-height: 100vh">
+  <!-- 列表分享接收页：匿名可打开，只渲染品牌条与只读列表，不加载菜单与用户上下文 -->
+  <div v-if="shareMode" class="share-shell">
+    <header class="share-header">
+      <div class="share-brand">
+        <img v-if="siteLogo" :src="siteLogo" class="logo-image" alt="" />
+        <span class="logo-title">{{ siteName }}</span>
+        <a-tag color="orangered" size="small">{{ t('只读分享') }}</a-tag>
+      </div>
+      <div class="share-header-right">
+        <LanguageSwitch />
+        <ThemeSwitch />
+        <a-button size="small" type="primary" @click="router.push('/login')">{{ t('登录') }}</a-button>
+      </div>
+    </header>
+    <main class="share-main">
+      <router-view :key="tabRefreshVersion" />
+    </main>
+  </div>
+
+  <a-layout v-else class="layout" :class="['layout-' + appStore.layoutMode]" style="min-height: 100vh">
     <!-- 侧边菜单（side / mix） -->
     <a-layout-sider
       v-if="showSider"
@@ -69,6 +88,17 @@
               <template #icon><icon-refresh /></template>
             </a-button>
           </a-tooltip>
+          <a-button
+            v-if="currentTenantLabel"
+            type="text"
+            size="small"
+            class="header-tenant"
+            data-testid="current-tenant"
+            :title="t('layout.tenant')"
+            @click="tenantPickerVisible = true"
+          >
+            {{ currentTenantLabel }}
+          </a-button>
           <NotifyBell v-if="userStore.userInfo" />
           <LanguageSwitch />
           <ThemeSwitch />
@@ -118,7 +148,13 @@
             :color="tab.id === activeTabId ? 'arcoblue' : undefined"
             :closable="tab.closable"
             class="tab-item"
+            role="tab"
+            :aria-selected="tab.id === activeTabId"
+            aria-haspopup="menu"
+            tabindex="0"
             @click="activateTab(tab)"
+            @contextmenu="tabMenu?.open($event, tab)"
+            @keydown="onTabKeydown($event, tab)"
             @close="closeTabAndNavigate(tab.id)"
           >
             {{ tab.title }}
@@ -126,13 +162,20 @@
           <a-dropdown trigger="click">
             <a-button type="text" size="mini">{{ t('common.more') }} <icon-down /></a-button>
             <template #content>
+              <a-doption value="refresh" @click="refreshPage">{{ t('layout.tabs.refreshCurrent') }}</a-doption>
               <a-doption value="others" @click="closeOthers">{{ t('layout.tabs.closeOthers') }}</a-doption>
               <a-doption value="all" @click="closeAll">{{ t('layout.tabs.closeAll') }}</a-doption>
             </template>
           </a-dropdown>
+          <TabContextMenu
+            ref="tabMenu"
+            :tabs="tabs"
+            :active-id="activeTabId"
+            @select="onTabMenuSelect"
+          />
         </div>
         <div class="user-nav-slot"><UserNav /></div>
-        <router-view />
+        <router-view :key="tabRefreshVersion" />
       </a-layout-content>
     </a-layout>
 
@@ -180,6 +223,7 @@ import {
 } from '@newlifex/cube';
 import MenuTree from '@/components/MenuTree.vue';
 import MenuSearch from '@/components/MenuSearch.vue';
+import TabContextMenu from '@/components/TabContextMenu.vue';
 import NotifyBell from '@/components/NotifyBell.vue';
 import UserNav from '@/components/UserNav.vue';
 import LanguageSwitch from '@/components/LanguageSwitch.vue';
@@ -187,22 +231,37 @@ import ThemeSwitch from '@/components/ThemeSwitch.vue';
 import AiAssistant from '@/components/AiAssistant.vue';
 import { useAppStore } from '@/stores/app';
 import { useUserStore } from '@/stores/user';
-import { switchTenantAndReload, tenantSwitching } from '@/api/tenants';
+import { resetTenantSelection, switchTenantAndReload, tenantSwitching } from '@/api/tenants';
 import { resolveIconComponent } from '@/utils/icons';
 import { t } from '@/utils/i18n';
-import { breadcrumbOf, filterVisibleMenus, findMenuChain, menuTarget, normalizeMenuUrl } from '@/utils/menu';
+import {
+  breadcrumbOf,
+  filterTenantPlatformMenus,
+  filterVisibleMenus,
+  findMenuChain,
+  menuTarget,
+  menuTitle,
+  normalizeMenuUrl,
+} from '@/utils/menu';
 import { buildTenantOptions, hasSwitchTarget, isUnauthorizedError, TenantSwitchBusyError, tenantErrorMessage } from '@/utils/myTenants';
+import { saveTenant } from '@/utils/tenant';
+import { readShareToken } from '@/utils/share';
+import type { TabMenuAction } from '@/utils/tabMenu';
 
 const route = useRoute();
 const router = useRouter();
 const appStore = useAppStore();
 const userStore = useUserStore();
+/** 动态实体页携带分享 token 时进入匿名只读壳层 */
+const shareMode = computed(() => route.name === 'DynamicPage' && !!readShareToken(route.query as Record<string, unknown>));
 
 const siteName = computed(() => appStore.siteConfig?.name || t('魔方管理平台'));
 const siteLogo = computed(() => appStore.siteConfig?.logo || '');
 const menuSearchEnabled = computed(() => appStore.siteConfig?.features?.menuSearch !== false);
 const roleName = computed(() => userStore.userInfo?.roleName || '');
-const visibleMenus = computed(() => filterVisibleMenus(userStore.menus ?? []));
+const visibleMenus = computed(() =>
+  filterTenantPlatformMenus(filterVisibleMenus(userStore.menus ?? []), (userStore.userInfo?.tenantId ?? 0) > 0),
+);
 
 // ── 布局模式 ──
 const isNarrow = ref(false);
@@ -294,6 +353,9 @@ const topSelectedKeys = computed(() => {
 // ── 多标签页（sessionStorage：同一标签页内恢复，不跨会话） ──
 const tabs = ref<TabItem[]>([]);
 const activeTabId = ref('');
+/** 局部刷新计数：递增后由路由出口重建当前页面，保留页签与会话状态 */
+const tabRefreshVersion = ref(0);
+const tabMenu = ref<InstanceType<typeof TabContextMenu> | null>(null);
 const TABS_KEY = 'cube.arco.tabs';
 
 function tabStorage(): Storage | null {
@@ -329,10 +391,35 @@ function ensureHomeTab() {
   activeTabId.value = tabs.value[0].id;
 }
 
+/** 页签标题优先取菜单显示名，其次路由元信息，最后保留原标题/路径；不暴露内部路由名 */
+function resolveTabTitle(tab: TabItem): string {
+  const chain = findMenuChain(userStore.menus ?? [], tab.path);
+  if (chain.length) {
+    const title = menuTitle(chain[chain.length - 1]);
+    if (title) return title;
+  }
+  const resolved = router.resolve(tab.fullPath || tab.path);
+  const metaTitle = typeof resolved.meta.title === 'string' ? resolved.meta.title.trim() : '';
+  return metaTitle || tab.path;
+}
+
+/** 菜单加载完成后刷新全部已恢复页签的标题，避免旧会话与语言切换留下旧标题 */
+function refreshTabTitles() {
+  let changed = false;
+  for (const tab of tabs.value) {
+    const title = resolveTabTitle(tab);
+    if (title && title !== tab.title) {
+      tab.title = title;
+      changed = true;
+    }
+  }
+  if (changed) saveTabs();
+}
+
 function syncTab() {
   const chain = findMenuChain(userStore.menus, route.path);
   const title = chain.length
-    ? chain[chain.length - 1].displayName || chain[chain.length - 1].name
+    ? menuTitle(chain[chain.length - 1]) || route.path
     : (route.meta.title as string) || route.path;
   const tab = createTab(route.path, route.fullPath, title);
   tabs.value = openTab(tabs.value, tab);
@@ -343,6 +430,82 @@ function syncTab() {
 function activateTab(tab: TabItem) {
   if (tab.id === activeTabId.value) return;
   void router.push(tab.fullPath);
+}
+
+function onTabKeydown(event: KeyboardEvent, tab: TabItem) {
+  if (event.target !== event.currentTarget) return;
+  if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
+    event.preventDefault();
+    void tabMenu.value?.open(event, tab);
+    return;
+  }
+  if (event.key === 'Enter' || event.key === ' ') {
+    event.preventDefault();
+    activateTab(tab);
+  }
+}
+
+async function navigateTab(fullPath: string): Promise<boolean> {
+  try {
+    await router.push(fullPath);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function refreshTab(tab: TabItem) {
+  if (!tabs.value.some((item) => item.id === tab.id)) return;
+  if (activeTabId.value !== tab.id && !(await navigateTab(tab.fullPath))) return;
+  tabRefreshVersion.value += 1;
+}
+
+async function closeTargetTab(tab: TabItem) {
+  const wasActive = activeTabId.value === tab.id;
+  const result = closeTab(tabs.value, tab.id, activeTabId.value);
+  tabs.value = result.tabs;
+  saveTabs();
+
+  if (result.nextActiveId) activeTabId.value = result.nextActiveId;
+  if (!tabs.value.length) {
+    ensureHomeTab();
+    saveTabs();
+  }
+  if (!wasActive) return;
+
+  const next = tabs.value.find((item) => item.id === activeTabId.value) ?? tabs.value[0];
+  if (next) {
+    activeTabId.value = next.id;
+    await navigateTab(next.fullPath);
+  }
+}
+
+async function closeOtherTargetTabs(tab: TabItem) {
+  const wasActive = activeTabId.value === tab.id;
+  tabs.value = closeOtherTabs(tabs.value, tab.id);
+  saveTabs();
+  if (!wasActive) await navigateTab(tab.fullPath);
+}
+
+async function closeAllTargetTabs() {
+  tabs.value = closeAllTabs(tabs.value);
+  const home = tabs.value[0];
+  if (!home) {
+    ensureHomeTab();
+    saveTabs();
+    await navigateTab(tabs.value[0].fullPath);
+    return;
+  }
+  activeTabId.value = home.id;
+  saveTabs();
+  await navigateTab(home.fullPath);
+}
+
+async function onTabMenuSelect(action: TabMenuAction, tab: TabItem) {
+  if (action === 'refresh') await refreshTab(tab);
+  else if (action === 'close') await closeTargetTab(tab);
+  else if (action === 'closeOthers') await closeOtherTargetTabs(tab);
+  else await closeAllTargetTabs();
 }
 
 function closeTabAndNavigate(id: string) {
@@ -361,14 +524,8 @@ function closeOthers() {
   saveTabs();
 }
 
-function closeAll() {
-  tabs.value = closeAllTabs(tabs.value);
-  const home = tabs.value[0];
-  if (home) {
-    activeTabId.value = home.id;
-    void router.push(home.fullPath);
-  }
-  saveTabs();
+async function closeAll() {
+  await closeAllTargetTabs();
 }
 
 // ── 菜单高亮 / 面包屑 / 展开 ──
@@ -415,6 +572,7 @@ function syncOpenKeys() {
 watch(
   () => route.fullPath,
   () => {
+    if (shareMode.value) return;
     syncTab();
     syncOpenKeys();
     mobileMenu.value = false;
@@ -425,6 +583,13 @@ watch(
 const tenantPickerVisible = ref(false);
 const tenantOptions = computed(() => buildTenantOptions(userStore.userInfo, t('layout.tenant.admin')));
 const currentTenantId = computed(() => userStore.userInfo?.tenantId ?? 0);
+/** 壳层常驻显示当前租户（管理后台 / 当前租户名），点击可打开切换器 */
+const currentTenantLabel = computed(() => {
+  const info = userStore.userInfo;
+  if (!info?.enableTenant) return '';
+  if ((info.tenantId ?? 0) <= 0) return t('layout.tenant.admin');
+  return info.tenantName || tenantOptions.value.find((item) => item.id === info.tenantId)?.name || `${t('layout.tenant')} #${info.tenantId}`;
+});
 /** 只有存在当前租户以外的目标时才显示切换器：普通用户只有当前租户时没有可用操作 */
 const hasTenantSwitchTarget = computed(() => hasSwitchTarget(tenantOptions.value, currentTenantId.value));
 
@@ -452,7 +617,16 @@ async function switchTenant(tenantId: number) {
 }
 
 async function handleLogout() {
+  // 可切换多个租户的用户退出时清掉租户提示，下次登录需重新选择，避免沿用上一个用户的租户
+  if (userStore.userInfo?.enableTenant === true) {
+    try {
+      await resetTenantSelection();
+    } catch {
+      /* 清租户是附加保护，失败不阻止退出登录 */
+    }
+  }
   await userStore.logout();
+  saveTenant('');
   try {
     tabStorage()?.removeItem(TABS_KEY);
   } catch {
@@ -493,9 +667,17 @@ function toggleNav() {
 
 // ── 初始化 ──
 async function init() {
+  syncResponsive();
+  if (shareMode.value) {
+    try {
+      await appStore.fetchSiteConfig();
+    } catch {
+      /* 站点品牌是可选增强，失败不阻塞只读分享 */
+    }
+    return;
+  }
   loadTabs();
   ensureHomeTab();
-  syncResponsive();
   try {
     await appStore.fetchSiteConfig();
   } catch {
@@ -504,6 +686,7 @@ async function init() {
   try {
     await userStore.fetchUserInfo();
     await userStore.fetchMenus();
+    refreshTabTitles();
     syncOpenKeys();
   } catch {
     await router.push('/login');
@@ -520,6 +703,38 @@ onBeforeUnmount(() => window.removeEventListener('resize', syncResponsive));
 </script>
 
 <style scoped>
+.share-shell {
+  min-height: 100vh;
+  background: var(--color-fill-1);
+}
+.share-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 20px;
+  border-bottom: 1px solid var(--color-border-2);
+  background: var(--color-bg-2);
+}
+.share-brand,
+.share-header-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.share-main {
+  padding: 16px;
+}
+@media (max-width: 767px) {
+  .share-header {
+    flex-wrap: wrap;
+    padding: 10px 12px;
+  }
+  .share-main {
+    padding: 8px;
+  }
+}
 .logo {
   height: 48px;
   display: flex;
@@ -583,6 +798,13 @@ onBeforeUnmount(() => window.removeEventListener('resize', syncResponsive));
 }
 .header-role {
   margin-right: 4px;
+}
+.header-tenant {
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-text-2);
 }
 .top-menu-bar {
   background: var(--color-bg-2);

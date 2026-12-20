@@ -2,6 +2,11 @@
   <div class="profile-page">
     <a-spin :loading="loading" style="width: 100%">
       <a-card :title="t('个人中心')" class="profile-card">
+        <template #extra>
+          <a-button :loading="exporting" data-testid="export-personal" @click="exportPersonal">
+            {{ t('profile.exportData') }}
+          </a-button>
+        </template>
         <div class="summary">
           <a-avatar :size="64" :image-url="info?.avatar || undefined">
             {{ (info?.displayName || info?.name || 'U').charAt(0) }}
@@ -148,12 +153,14 @@ import {
   type TenantMembershipResult,
 } from '@/utils/myTenants';
 import { acceptOf, IMAGE_EXTENSIONS, UPLOAD_LIMITS, validateUpload } from '@/utils/upload';
+import { downloadBlobRequest } from '@/utils/download';
 
 const router = useRouter();
 const userStore = useUserStore();
 const loading = ref(false);
 const saving = ref(false);
 const uploading = ref(false);
+const exporting = ref(false);
 const error = ref('');
 const info = ref<UserInfo | null>(null);
 const avatarInput = ref<HTMLInputElement | null>(null);
@@ -232,6 +239,20 @@ async function load() {
     error.value = ex instanceof Error ? ex.message : t('资料加载失败');
   } finally {
     loading.value = false;
+  }
+}
+
+/** 下载当前用户自己的个人数据；凭据由请求层放入 Authorization，不写入链接 */
+async function exportPersonal() {
+  if (exporting.value) return;
+  exporting.value = true;
+  try {
+    await downloadBlobRequest(cubeApi.client, '/api/Admin/User/ExportData', 'personal-data.json');
+    Message.success(t('profile.exportSuccess'));
+  } catch (ex) {
+    Message.error(ex instanceof Error ? ex.message : t('profile.exportFailed'));
+  } finally {
+    exporting.value = false;
   }
 }
 

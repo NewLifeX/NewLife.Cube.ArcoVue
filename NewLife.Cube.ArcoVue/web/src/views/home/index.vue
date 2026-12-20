@@ -27,24 +27,6 @@
         <a-alert v-if="error" class="banner-alert" type="warning">{{ error }}</a-alert>
         <a-alert v-if="layoutTip" class="banner-alert" type="info">{{ layoutTip }}</a-alert>
 
-        <!-- AI 诊断（E-03）：仅系统管理员可见，SSE 流式报告 -->
-        <a-card v-if="aiEnabled" class="diagnose-card" :bordered="false">
-          <div class="diagnose-head">
-            <div>
-              <div class="diagnose-title"><icon-robot class="diagnose-icon" /> {{ t('AI 系统诊断') }}</div>
-              <div class="diagnose-desc">{{ t('采集 CPU/内存/进程/24 小时错误数，交给 AI 生成健康度、问题分级与建议。') }}</div>
-            </div>
-            <a-space>
-              <a-button type="primary" :loading="diagnosing" @click="startDiagnose">{{ t('开始诊断') }}</a-button>
-              <a-button v-if="diagnoseLog" @click="clearDiagnose">{{ t('清空') }}</a-button>
-            </a-space>
-          </div>
-          <a-alert v-if="diagnoseError" type="error" show-icon :title="diagnoseError" class="diagnose-alert" />
-          <div v-if="diagnoseLog" class="diagnose-log">
-            <pre>{{ diagnoseLog }}</pre>
-          </div>
-        </a-card>
-
         <div v-if="layoutEditing && hiddenWidgets.length" class="hidden-widgets">
           <div class="hidden-title">{{ t('已隐藏的卡片') }}</div>
           <a-space wrap>
@@ -127,7 +109,12 @@
               <!-- 快捷入口 -->
               <template v-else-if="widget.kind === 'quickLinks'">
                 <div v-if="widget.links?.length" class="links">
-                  <router-link v-for="link in widget.links" :key="link.url" :to="link.url" class="link">
+                  <router-link
+                    v-for="link in widget.links"
+                    :key="normalizeMenuUrl(link.url)"
+                    :to="normalizeMenuUrl(link.url)"
+                    class="link"
+                  >
                     <component :is="quickIcon(link)" class="link-icon" />
                     <span class="link-text">{{ link.name }}</span>
                   </router-link>
@@ -183,7 +170,6 @@
 import { computed, onBeforeUnmount, onMounted, ref, type Component } from 'vue';
 import { useRouter } from 'vue-router';
 import { Message } from '@arco-design/web-vue';
-import { IconRobot } from '@arco-design/web-vue/es/icon';
 import {
   appendMonitorPoint,
   buildMonitorChart,
@@ -201,67 +187,15 @@ import {
   type WorkbenchWidgetView,
 } from '@newlifex/cube';
 import api from '@/api';
-import { useAppStore } from '@/stores/app';
 import { useUserStore } from '@/stores/user';
-import { parseSseChunk } from '@/utils/aiChat';
 import { resolveIconComponent } from '@/utils/icons';
-import { languageHeaders } from '@/utils/language';
-import { flattenMenus } from '@/utils/menu';
-import { tenantHeaders } from '@/utils/tenant';
+import { flattenMenus, normalizeMenuUrl } from '@/utils/menu';
 import { t } from '@/utils/i18n';
 
 const router = useRouter();
-const appStore = useAppStore();
 const userStore = useUserStore();
 const loader = createWorkbenchLoader(api);
 const layoutLoader = createWidgetLayoutLoader(api);
-
-// ── AI 诊断（E-03） ──
-const diagnosing = ref(false);
-const diagnoseLog = ref('');
-const diagnoseError = ref('');
-const aiEnabled = computed(
-  () => !!appStore.siteConfig?.features?.ai?.enabled && !!userStore.userInfo?.isSystemAdmin,
-);
-
-async function startDiagnose() {
-  diagnosing.value = true;
-  diagnoseError.value = '';
-  diagnoseLog.value = '';
-  try {
-    const headers: Record<string, string> = { ...languageHeaders(), ...tenantHeaders() };
-    const token = api.tokenManager.getToken();
-    if (token) headers.Authorization = `bearer ${token}`;
-    const resp = await fetch('/api/Admin/Index/AiDiagnose', { headers });
-    if (!resp.ok || !resp.body) {
-      const text = await resp.text().catch(() => '');
-      throw new Error(text || `HTTP ${resp.status}`);
-    }
-    const reader = resp.body.getReader();
-    const decoder = new TextDecoder();
-    let buffer = '';
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      const parsed = parseSseChunk(buffer, decoder.decode(value, { stream: true }));
-      buffer = parsed.buffer;
-      for (const event of parsed.events) {
-        if (event.type === 'text' && event.content) diagnoseLog.value += event.content;
-        else if (event.type === 'error') diagnoseError.value = event.message || t('诊断失败');
-      }
-    }
-    if (!diagnoseLog.value && !diagnoseError.value) diagnoseError.value = t('AI 未返回诊断内容');
-  } catch (ex) {
-    diagnoseError.value = ex instanceof Error ? ex.message : t('AI 诊断失败');
-  } finally {
-    diagnosing.value = false;
-  }
-}
-
-function clearDiagnose() {
-  diagnoseLog.value = '';
-  diagnoseError.value = '';
-}
 
 const raw = ref<WorkbenchData | null>(null);
 const loading = ref(false);
@@ -367,9 +301,9 @@ const VENDOR_ICON_ALIASES: Record<string, string> = {
 };
 
 function normalizeQuickUrl(url?: string): string {
-  const text = (url ?? '').trim().replace(/^~+/, '');
+  const text = normalizeMenuUrl(url).replace(/\/+$/, '');
   if (!text) return '';
-  return (text.startsWith('/') ? text : `/${text}`).replace(/\/+$/, '').toLowerCase();
+  return text.toLowerCase();
 }
 
 /** 后端图标可能是 "fa-solid fa-user" 这类多 class 字符串，逐个 token 解析 */
@@ -545,50 +479,6 @@ onBeforeUnmount(stopPolling);
 </script>
 
 <style scoped>
-.diagnose-card {
-  margin-bottom: 16px;
-  border: 1px solid var(--color-border-2);
-}
-.diagnose-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  flex-wrap: wrap;
-}
-.diagnose-title {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-weight: 600;
-}
-.diagnose-icon {
-  color: rgb(var(--primary-6));
-}
-.diagnose-desc {
-  margin-top: 4px;
-  font-size: 12px;
-  color: var(--color-text-3);
-}
-.diagnose-alert {
-  margin-top: 12px;
-}
-.diagnose-log {
-  margin-top: 12px;
-  max-height: 320px;
-  overflow: auto;
-  padding: 12px;
-  border-radius: 4px;
-  background: var(--color-fill-2);
-}
-.diagnose-log pre {
-  margin: 0;
-  white-space: pre-wrap;
-  word-break: break-word;
-  font-size: 12px;
-  line-height: 1.6;
-}
-
 .home-page {
   padding: 0 16px 16px;
 }

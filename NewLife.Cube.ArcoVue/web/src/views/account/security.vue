@@ -50,8 +50,11 @@
           <a-form :model="passwordForm" layout="vertical" @submit="changePassword">
             <a-row :gutter="16">
               <a-col :xs="24" :sm="8">
-                <a-form-item :label="t('原密码')">
-                  <a-input-password v-model="passwordForm.oldPassword" :placeholder="t('SSO 登录可留空')" allow-clear />
+                <a-form-item v-if="requireOldPass" :label="t('原密码')" required>
+                  <a-input-password v-model="passwordForm.oldPassword" :placeholder="t('请输入原密码')" allow-clear />
+                </a-form-item>
+                <a-form-item v-else :label="t('原密码')">
+                  <span class="form-note">{{ t('当前登录方式无需原密码') }}</span>
                 </a-form-item>
               </a-col>
               <a-col :xs="24" :sm="8">
@@ -167,6 +170,8 @@ let contactTimer: ReturnType<typeof setInterval> | null = null;
 const passwordForm = reactive({ oldPassword: '', newPassword: '', newPassword2: '' });
 const passwordError = ref('');
 const changing = ref(false);
+/** 当前登录方式是否需要校验原密码；策略接口不可用时按需要处理（保守） */
+const requireOldPass = ref(true);
 
 // MFA
 const mfaAvailable = ref(false);
@@ -191,17 +196,19 @@ const bindColumns = [
 async function load() {
   loading.value = true;
   try {
-    const [profileRes, configRes, bindsRes, statusRes] = await Promise.all([
+    const [profileRes, configRes, bindsRes, statusRes, policyRes] = await Promise.all([
       cubeApi.user.profile(),
       cubeApi.user.getLoginConfig().catch(() => null),
       cubeApi.user.binds().catch(() => null),
       cubeApi.user.mfaStatus().catch(() => null),
+      cubeApi.user.changePasswordPolicy().catch(() => null),
     ]);
     profile.value = profileRes.data;
     config.value = configRes?.data ?? null;
     binds.value = bindsRes?.data ?? null;
     mfaAvailable.value = statusRes?.data?.available ?? config.value?.security?.mfaAvailable ?? false;
     mfaEnabled.value = statusRes?.data?.enabled ?? false;
+    if (typeof policyRes?.data?.requireOldPass === 'boolean') requireOldPass.value = policyRes.data.requireOldPass;
   } catch (ex) {
     Message.error(ex instanceof Error ? ex.message : t('安全信息加载失败'));
   } finally {
@@ -266,7 +273,12 @@ async function verifyContact() {
 }
 
 async function changePassword() {
+  if (changing.value) return;
   passwordError.value = '';
+  if (requireOldPass.value && !passwordForm.oldPassword) {
+    passwordError.value = t('请输入原密码');
+    return;
+  }
   const passwordRuleError = validatePassword(passwordForm.newPassword, config.value?.security);
   if (passwordRuleError) {
     passwordError.value = passwordRuleError;
@@ -279,7 +291,11 @@ async function changePassword() {
   }
   changing.value = true;
   try {
-    const res = await cubeApi.user.changePassword({ ...passwordForm });
+    const res = await cubeApi.user.changePassword({
+      oldPassword: passwordForm.oldPassword || undefined,
+      newPassword: passwordForm.newPassword,
+      newPassword2: passwordForm.newPassword2,
+    });
     if (res.code !== 0) {
       passwordError.value = res.message || t('修改失败');
       return;
@@ -414,6 +430,10 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
+.form-note {
+  color: var(--color-text-3);
+  font-size: 13px;
+}
 .security-page {
   padding: 0 16px 16px;
   max-width: 1000px;

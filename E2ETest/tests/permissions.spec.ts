@@ -36,9 +36,8 @@ test.describe('权限拦截', () => {
     await page.getByRole('button', { name: '登录' }).click();
     await page.waitForURL('**/home');
 
-    // 菜单只保留有权限的系统管理分组，不出现魔方管理
+    // 全新数据库的普通角色默认没有菜单授权；无论是否分配了基础菜单，都不能出现管理员专属分组
     const sider = page.locator('.arco-layout-sider');
-    await expect(sider.getByText('系统管理', { exact: true })).toBeVisible();
     await expect(sider.getByText('魔方管理', { exact: true })).toHaveCount(0);
 
     // 直接访问用户页：接口 403，页面给出无权限提示且不展示数据

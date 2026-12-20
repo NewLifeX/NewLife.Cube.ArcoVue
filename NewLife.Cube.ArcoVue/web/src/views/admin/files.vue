@@ -52,7 +52,7 @@
           <a-space size="mini">
             <a-link v-if="!record.directory" @click="download(record)">{{ t('admin.files.download') }}</a-link>
             <a-link @click="openRename(record)">{{ t('admin.files.rename') }}</a-link>
-            <a-link @click="compress(record)">{{ t('admin.files.compress') }}</a-link>
+            <a-link v-if="!record.directory" @click="compress(record)">{{ t('admin.files.compress') }}</a-link>
             <a-link v-if="!record.directory && isZip(record)" @click="decompress(record)">
               {{ t('admin.files.decompress') }}
             </a-link>

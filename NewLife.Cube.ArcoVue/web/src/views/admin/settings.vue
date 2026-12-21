@@ -47,6 +47,7 @@ import {
   IconNotification,
   IconSafe,
   IconSettings,
+  IconSkin,
   IconStorage,
   IconTool,
   IconUserGroup,
@@ -58,6 +59,7 @@ const router = useRouter();
 const singleItems = [
   { title: t('核心配置'), description: t('NewLife.Core 运行时参数'), path: '/Admin/Core', icon: IconSettings },
   { title: t('魔方配置'), description: t('站点、皮肤、上传与登录安全'), path: '/Admin/Cube', icon: IconApps },
+  { title: t('ArcoVue 皮肤设置'), description: t('站点默认明暗主题与 ArcoVue 专属外观'), path: '/Admin/ArcoVue', icon: IconSkin },
   { title: t('星型配置'), description: t('Star 服务与应用参数'), path: '/Admin/Star', icon: IconSafe },
   { title: t('系统配置'), description: t('Sys 系统级参数'), path: '/Admin/Sys', icon: IconStorage },
   { title: t('数据配置'), description: t('XCode 数据中间件参数'), path: '/Admin/XCode', icon: IconTool },

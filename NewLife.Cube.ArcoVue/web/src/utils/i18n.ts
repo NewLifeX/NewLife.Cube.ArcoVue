@@ -926,6 +926,8 @@ const skinEn: Dict = {
   '查看接口清单': 'View API list',
   '标题': 'Title',
   '核心配置': 'Core settings',
+  'ArcoVue 皮肤设置': 'ArcoVue skin settings',
+  '站点默认明暗主题与 ArcoVue 专属外观': 'Site default light/dark theme and ArcoVue appearance',
   '根目录': 'Root directory',
   '格式化': 'Format',
   '检查系统运行状态': 'Check system health',

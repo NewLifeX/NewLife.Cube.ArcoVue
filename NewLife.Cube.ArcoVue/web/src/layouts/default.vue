@@ -162,9 +162,24 @@
           <a-dropdown trigger="click">
             <a-button type="text" size="mini">{{ t('common.more') }} <icon-down /></a-button>
             <template #content>
-              <a-doption value="refresh" @click="refreshPage">{{ t('layout.tabs.refreshCurrent') }}</a-doption>
-              <a-doption value="others" @click="closeOthers">{{ t('layout.tabs.closeOthers') }}</a-doption>
-              <a-doption value="all" @click="closeAll">{{ t('layout.tabs.closeAll') }}</a-doption>
+              <a-doption value="refresh" @click="refreshPage">
+                <template #icon>
+                  <span class="tab-more-icon" aria-hidden="true"><icon-refresh /></span>
+                </template>
+                {{ t('layout.tabs.refreshCurrent') }}
+              </a-doption>
+              <a-doption value="others" @click="closeOthers">
+                <template #icon>
+                  <span class="tab-more-icon" aria-hidden="true"><icon-minus-circle /></span>
+                </template>
+                {{ t('layout.tabs.closeOthers') }}
+              </a-doption>
+              <a-doption value="all" @click="closeAll">
+                <template #icon>
+                  <span class="tab-more-icon" aria-hidden="true"><icon-close-circle /></span>
+                </template>
+                {{ t('layout.tabs.closeAll') }}
+              </a-doption>
             </template>
           </a-dropdown>
           <TabContextMenu
@@ -210,7 +225,14 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { Message } from '@arco-design/web-vue';
-import { IconDown, IconMenuFold, IconMenuUnfold, IconRefresh } from '@arco-design/web-vue/es/icon';
+import {
+  IconCloseCircle,
+  IconDown,
+  IconMenuFold,
+  IconMenuUnfold,
+  IconMinusCircle,
+  IconRefresh,
+} from '@arco-design/web-vue/es/icon';
 import {
   closeAllTabs,
   closeOtherTabs,
@@ -841,6 +863,20 @@ onBeforeUnmount(() => window.removeEventListener('resize', syncResponsive));
 }
 .tab-item {
   cursor: pointer;
+}
+.tab-more-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: currentColor;
+  font-size: 16px;
+}
+.tab-more-icon :deep(svg) {
+  width: 16px;
+  height: 16px;
 }
 .tenant-row {
   display: flex;

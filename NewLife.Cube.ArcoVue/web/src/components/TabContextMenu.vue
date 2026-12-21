@@ -7,6 +7,7 @@
  */
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import type { TabItem } from '@newlifex/cube';
+import { IconClose, IconCloseCircle, IconMinusCircle, IconRefresh } from '@arco-design/web-vue/es/icon';
 import { t } from '@/utils/i18n';
 import {
   clampTabMenuPosition,
@@ -162,7 +163,8 @@ defineExpose({ open, close });
         data-action="refresh"
         @click="select('refresh')"
       >
-        {{ t('layout.tabs.refreshCurrent') }}
+        <span class="tab-context-icon" aria-hidden="true"><icon-refresh /></span>
+        <span>{{ t('layout.tabs.refreshCurrent') }}</span>
       </button>
       <div class="tab-context-separator" role="separator" />
       <button
@@ -173,7 +175,8 @@ defineExpose({ open, close });
         :disabled="!state.close"
         @click="select('close')"
       >
-        {{ t('layout.tabs.close') }}
+        <span class="tab-context-icon" aria-hidden="true"><icon-close /></span>
+        <span>{{ t('layout.tabs.close') }}</span>
       </button>
       <button
         type="button"
@@ -183,7 +186,8 @@ defineExpose({ open, close });
         :disabled="!state.closeOthers"
         @click="select('closeOthers')"
       >
-        {{ t('layout.tabs.closeOthers') }}
+        <span class="tab-context-icon" aria-hidden="true"><icon-minus-circle /></span>
+        <span>{{ t('layout.tabs.closeOthers') }}</span>
       </button>
       <button
         type="button"
@@ -193,7 +197,8 @@ defineExpose({ open, close });
         :disabled="!state.closeAll"
         @click="select('closeAll')"
       >
-        {{ t('layout.tabs.closeAll') }}
+        <span class="tab-context-icon" aria-hidden="true"><icon-close-circle /></span>
+        <span>{{ t('layout.tabs.closeAll') }}</span>
       </button>
     </div>
   </Teleport>
@@ -214,6 +219,7 @@ defineExpose({ open, close });
 .tab-context-item {
   display: flex;
   align-items: center;
+  gap: 8px;
   width: 100%;
   padding: 6px 12px;
   border: 0;
@@ -226,6 +232,22 @@ defineExpose({ open, close });
   text-align: left;
   white-space: nowrap;
   cursor: pointer;
+}
+
+.tab-context-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: currentColor;
+  font-size: 16px;
+}
+
+.tab-context-icon :deep(svg) {
+  width: 16px;
+  height: 16px;
 }
 
 .tab-context-item:hover:not(:disabled) {

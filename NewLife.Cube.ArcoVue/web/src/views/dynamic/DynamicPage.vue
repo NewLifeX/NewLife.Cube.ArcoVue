@@ -224,9 +224,26 @@
             <!-- 审计页面：结论列用色标突出成功/失败，其余列按原渲染器 -->
             <span
               v-if="isAuditPage && isOutcomeField({ name: field.name })"
-              :class="['audit-outcome', cellClassOf({ dataIndex: field.name }, record)]"
+              class="audit-outcome"
             >
-              <CellValue :value="cellRender({ dataIndex: field.name }, record)" />
+              <span
+                :class="[
+                  'audit-outcome-badge',
+                  isAuditSuccess(rawFieldValue(record, field))
+                    ? 'audit-outcome-badge--success'
+                    : 'audit-outcome-badge--danger',
+                ]"
+              >
+                <icon-check-circle-fill v-if="isAuditSuccess(rawFieldValue(record, field))" />
+                <icon-close-circle-fill v-else />
+                <span>{{
+                  t(
+                    isAuditSuccess(rawFieldValue(record, field))
+                      ? 'list.import.success'
+                      : 'list.import.failedRows'
+                  )
+                }}</span>
+              </span>
             </span>
             <CellValue v-else :value="cellRender({ dataIndex: field.name }, record)" />
           </template>
@@ -534,7 +551,7 @@ import { resolveIconComponent } from '@/utils/icons';
 import { t } from '@/utils/i18n';
 import { languageHeaders } from '@/utils/language';
 import { findPageMenu, menuRemark, menuTitle } from '@/utils/menu';
-import { decorateAuditColumns, isAuditPath, isOutcomeField, orderAuditFields } from '@/utils/auditLayout';
+import { decorateAuditColumns, isAuditPath, isAuditSuccess, isOutcomeField, orderAuditFields } from '@/utils/auditLayout';
 import { cellWidthClassOf, resolveColumnWidthRange } from '@/utils/fieldMeta';
 import { findModelKey, readRowId } from '@/utils/modelField';
 import { applyColumnPrefs, loadColumnPrefs, saveColumnPrefs, type ColumnPrefs } from '@/utils/prefs';
@@ -1040,24 +1057,6 @@ function columnWidthRangeOf(field: DataField): { minWidth: number; maxWidth: num
 function columnWidthOf(field: DataField): number | undefined {
   if (columnWidthRangeOf(field)) return undefined;
   return withMinColumnWidth(field);
-}
-
-/** 单元格样式：审计页面的结论列按值着色（成功绿 / 失败红），优先使用后端 GetClass 下发的色标 */
-function cellClassOf(column: { dataIndex?: string }, record: Record<string, unknown>): string {
-  if (!isAuditPage.value || !isOutcomeField({ name: String(column.dataIndex ?? '') })) return '';
-  const name = String(column.dataIndex ?? '');
-  const field = allListFields.value.find((item) => item.name === name);
-  // 后端日志页用 GetClass 标出 success/danger，与 MVC 同口径；没有时按取值推断
-  const declared = typeof field?.class === 'string' ? field.class.trim() : '';
-  const tones = { success: 'cell-audit-success', warning: 'cell-audit-warning', danger: 'cell-audit-danger', info: 'cell-audit-info' } as Record<string, string>;
-  if (declared && tones[declared]) return tones[declared];
-
-  const key = findModelKey(record, name);
-  const tone = toneOf(
-    { name, dataSource: field?.dataSource } as DataField,
-    key === undefined ? undefined : record[key],
-  );
-  return tone ? `cell-audit-${tone}` : '';
 }
 
 const tableScrollX = computed(() =>
@@ -3110,10 +3109,32 @@ onBeforeUnmount(() => {
   font-weight: 600;
 }
 
-/* 审计页面（SPA-66r）：结论列色标 + 详情列给足宽度，按审计场景而非普通 CRUD 排版 */
+/* 审计页面（SPA-66r）：结论列改为带状态图标的柔和胶囊，扫读更快 */
 .audit-outcome {
-  display: inline-block;
+  display: inline-flex;
+}
+.audit-outcome-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 11px 2px 8px;
+  border: 1px solid transparent;
+  border-radius: 999px;
   font-weight: 600;
+  font-size: 12px;
+  line-height: 20px;
+  white-space: nowrap;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+}
+.audit-outcome-badge--success {
+  color: #047857;
+  border-color: #a7f3d0;
+  background: linear-gradient(135deg, #ecfdf5 0%, #d1fae5 100%);
+}
+.audit-outcome-badge--danger {
+  color: #b91c1c;
+  border-color: #fecaca;
+  background: linear-gradient(135deg, #fef2f2 0%, #fee2e2 100%);
 }
 .cell-audit-success {
   color: rgb(var(--success-6));

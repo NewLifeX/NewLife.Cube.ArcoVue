@@ -26,14 +26,14 @@ describe('审计页面排版（SPA-66r）', () => {
     expect(isOutcomeField({ name: 'UserName' })).toBe(false);
   });
 
-  it('列顺序：时间 → 结论 → 其余 → 详情', () => {
+  it('列顺序：遵循后端 meta.list 下发的字段顺序', () => {
     const fields = [
       { name: 'Remark' },
       { name: 'UserName' },
       { name: 'Success' },
       { name: 'CreateTime' },
     ];
-    expect(orderAuditFields(fields).map((field) => field.name)).toEqual(['CreateTime', 'Success', 'UserName', 'Remark']);
+    expect(orderAuditFields(fields).map((field) => field.name)).toEqual(['Remark', 'UserName', 'Success', 'CreateTime']);
   });
 
   it('结论列定宽居中加色标，详情列给足宽度且悬浮看全文', () => {

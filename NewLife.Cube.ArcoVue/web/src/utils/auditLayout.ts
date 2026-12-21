@@ -76,23 +76,24 @@ const OUTCOME_WIDTH = 110;
 const TIME_WIDTH = 180;
 
 /**
- * 审计页面的列顺序：时间 → 结论 → 其余（详情列沉底，给足宽度）。
+ * 审计页面的列顺序：完全遵循后端 meta.list 下发的字段顺序。
+ * 类别、操作、成功、详细内容、追踪、用户名、IP、物理地址、时间的阅读动线由 LogController 统一配置。
  *
  * @param fields 列表字段
- * @returns 重排后的字段数组（不修改入参）
+ * @returns 原顺序的字段数组副本（不修改入参）
  */
 export function orderAuditFields<T extends { name?: string; dataIndex?: string }>(fields: T[]): T[] {
-  const time: T[] = [];
-  const outcome: T[] = [];
-  const detail: T[] = [];
-  const rest: T[] = [];
-  for (const field of fields ?? []) {
-    if (isTimeField(field)) time.push(field);
-    else if (isOutcomeField(field)) outcome.push(field);
-    else if (isDetailField(field)) detail.push(field);
-    else rest.push(field);
-  }
-  return [...time, ...outcome, ...rest, ...detail];
+  return [...(fields ?? [])];
+}
+
+/**
+ * 结论值是否成功（兼容严格布尔、数字与字符串）。
+ *
+ * @param value 行值
+ * @returns 成功时为 true
+ */
+export function isAuditSuccess(value: unknown): boolean {
+  return value === true || value === 1 || value === '1' || value === 'true' || value === 'True';
 }
 
 /** 可调整的 Arco 列（审计页面只关心这几项） */
